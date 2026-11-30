@@ -1,4 +1,4 @@
-//! Runs the verified code. `verus src/main.rs` verifies every module and builds this binary.
+//! Runs the verified code. `verus src/main.rs --compile` verifies every module and builds this binary.
 mod binary_search;
 mod ring_buffer;
 

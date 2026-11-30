@@ -26,7 +26,8 @@ git clone --depth 1 https://github.com/verus-lang/verus && cd verus/source
 #    Z3 (exact version in tools/get-z3.sh) must be on VERUS_Z3_PATH
 export VERUS_Z3_PATH=/path/to/z3
 cargo install cargo-make --locked && cargo make build     # about 8 minutes, installs rustc 1.100.0 via rust-toolchain.toml
-# 2. Verify and run:
+cd -                                                      # back to the root of this repository
+# 2. Verify and run (from the root of this repository):
 VERUS=/path/to/verus/source/target-verus/release/verus ./formal-verification/verus/run.sh
 ```
 

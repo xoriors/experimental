@@ -11,7 +11,7 @@ This folder is a small first try at it, next to the other approaches in `formal-
 | `src/binary_search.rs` | On a sorted `Vec<u64>`, `Some(i)` implies `v[i] == k` and `None` implies `k` is absent. No arithmetic overflow, and the loop terminates (`decreases hi - lo`). |
 | `src/ring_buffer.rs` | A fixed-capacity FIFO. `push`/`pop` change the abstract `Seq<u64>` view exactly as a queue should (`push` appends, `pop` returns the head and drops it, a full or empty buffer is left unchanged). The invariant `wf` is preserved, and the index arithmetic across wrap-around never overflows. |
 
-Result: `9 verified, 0 errors` (Verus 0.2026.11.29 built from `main`, Z3 4.16.0, Rust 1.100.0).
+Result: `9 verified, 0 errors` (Verus built from `main` (2026-11-29), Z3 4.16.0, Rust 1.100.0).
 
 `buggy/` has two broken variants that Verus **rejects**, to show the checker bites:
 

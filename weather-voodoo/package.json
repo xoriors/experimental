@@ -28,7 +28,7 @@
   },
   "dependencies": {
     "geojson-path-finder": "^2.1.0",
-    "maplibre-gl": "^4.7.0",
+    "maplibre-gl": "^5.24.1",
     "searoute-ts": "^2.0.0"
   }
 }

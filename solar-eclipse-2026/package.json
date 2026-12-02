@@ -28,5 +28,10 @@
     "topojson-client": "^3.1.0",
     "tz-lookup": "^6.1.25",
     "world-atlas": "^2.0.2"
+  },
+  "pnpm": {
+    "overrides": {
+      "tar": ">=8.0.0"
+    }
   }
 }

@@ -3,11 +3,12 @@
 	import { view, effectiveConfig } from '$lib/state.svelte';
 	import {
 		findBestWindows,
+		hourTripScore,
 		pickTopNonOverlapping,
 		scoreToCss,
 		type TripWindow
 	} from '$lib/trip-score';
-	import { filterHoursForDay, localIsoDate, localNowIso } from '$lib/time';
+	import { filterHoursForDay, localIsoDate, localNowHourIso } from '$lib/time';
 	import { minToHHMM, hhmmToMin } from '$lib/url-state';
 	import { round1 } from '$lib/units';
 	import { t } from '$lib/i18n/index.svelte';
@@ -26,13 +27,38 @@
 
 	const activeMode = $derived(view.tripMode);
 	const topBounds = $derived(toHourBounds(view.tripMinMin, view.tripMaxMin));
-	const nowIso = $derived(localNowIso());
+	// Round "now" down to the current hour so the active forecast hour
+	// (e.g. T23:00) remains a valid start until the clock crosses into
+	// the next hour. Otherwise short trips disappear from "today" once
+	// the minute counter ticks past :00.
+	const nowIso = $derived(localNowHourIso());
+	const isRightNow = $derived(view.tripDurationH === 0);
 	const allWindows = $derived(
-		findBestWindows(hours, view.tripDurationH, activeMode, topBounds[0], topBounds[1], nowIso)
+		isRightNow
+			? []
+			: findBestWindows(hours, view.tripDurationH, activeMode, topBounds[0], topBounds[1], nowIso)
 	);
 	const topOverall = $derived(pickTopNonOverlapping(allWindows, 2));
 	const bestOverall = $derived<TripWindow | undefined>(topOverall[0]);
 	const secondOverall = $derived<TripWindow | undefined>(topOverall[1]);
+
+	// "Right now" mode: single-hour point reading from the current forecast hour.
+	const rightNowWindow = $derived.by<TripWindow | undefined>(() => {
+		if (!isRightNow) return undefined;
+		const hourEntry = hours.find((h) => h.time >= nowIso) ?? hours[0];
+		if (!hourEntry) return undefined;
+		const match = /T(\d{2}):/.exec(hourEntry.time);
+		const startHour = match ? Number(match[1]) : 0;
+		const scores = [hourEntry].map((h) => hourTripScore(h, activeMode));
+		return {
+			startTime: hourEntry.time,
+			startHour,
+			durationH: 0,
+			hours: [hourEntry],
+			score: scores[0],
+			avgScore: scores[0]
+		};
+	});
 
 	const todayIso = $derived(localIsoDate());
 
@@ -55,10 +81,42 @@
 		})
 	);
 
-	const DURATIONS = [1, 2, 3, 4, 6, 8, 12];
+	// Duration options:
+	//   0    → "Right now" (point-in-time read of the current forecast hour)
+	//   0.5–4 in half-hour steps for short outings
+	//   6/8/12 for longer day-trips
+	// findBestWindows / windowScoreAt fall back to 1-hour slices when the
+	// passed durationH rounds to 0.
+	const DURATIONS = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 6, 8, 12];
+
+	function formatDuration(d: number): string {
+		if (d === 0) return t('trip.rightNow');
+		if (d < 1) return t('trip.minutesSuffix', { n: Math.round(d * 60) });
+		if (d === Math.floor(d)) return t('trip.hoursSuffix', { n: d });
+		const h = Math.floor(d);
+		const m = Math.round((d - h) * 60);
+		return t('trip.hoursMinutesSuffix', { h, m });
+	}
 
 	function onDurationChange(e: Event) {
 		view.tripDurationH = Number((e.target as HTMLSelectElement).value);
+	}
+
+	// "All day" = the full 24h is allowed as a start window. Default range
+	// is 00:00–23:00 which already covers all 24 start hours; we treat any
+	// range that spans the full 0–1380 as "all day" for the toggle.
+	const allDay = $derived(view.tripMinMin === 0 && view.tripMaxMin >= 1380);
+
+	function onAllDayChange(e: Event) {
+		const checked = (e.target as HTMLInputElement).checked;
+		if (checked) {
+			view.tripMinMin = 0;
+			view.tripMaxMin = 1380;
+		} else {
+			// Sensible daylight defaults when leaving "all day".
+			view.tripMinMin = 9 * 60;
+			view.tripMaxMin = 17 * 60;
+		}
 	}
 	function parseTimeInput(value: string, fallback: number): number {
 		const parsed = hhmmToMin(value);
@@ -126,9 +184,14 @@
 
 	function formatDay(iso: string): string {
 		const date = iso.slice(0, 10);
-		const today = new Date().toISOString().slice(0, 10);
-		const tomorrow = new Date(Date.now() + 86400_000).toISOString().slice(0, 10);
-		const d2 = new Date(Date.now() + 2 * 86400_000).toISOString().slice(0, 10);
+		const now = new Date();
+		const today = localIsoDate(now);
+		const t1 = new Date(now);
+		t1.setDate(t1.getDate() + 1);
+		const tomorrow = localIsoDate(t1);
+		const t2 = new Date(now);
+		t2.setDate(t2.getDate() + 2);
+		const d2 = localIsoDate(t2);
 		if (date === today) return t('days.today');
 		if (date === tomorrow) return t('days.tomorrow');
 		if (date === d2) return t('days.d2');
@@ -163,6 +226,10 @@
 
 <div class="card trip-finder">
 	<div class="row" style="gap: 1rem; align-items: center;">
+		<label class="all-day">
+			<input type="checkbox" checked={allDay} onchange={onAllDayChange} disabled={isRightNow} />
+			<span>{t('trip.allDay')}</span>
+		</label>
 		<label>
 			<span class="muted">{t('trip.earliestStart')}</span>
 			<input
@@ -172,8 +239,9 @@
 				max="23:30"
 				value={minToHHMM(view.tripMinMin)}
 				onchange={onMinChange}
+				disabled={allDay || isRightNow}
 			/>
-			<button type="button" class="now-btn" onclick={setMinNow} title={t('trip.nowTitle')}>{t('trip.now')}</button>
+			<button type="button" class="now-btn" onclick={setMinNow} title={t('trip.nowTitle')} disabled={allDay || isRightNow}>{t('trip.now')}</button>
 		</label>
 		<label>
 			<span class="muted">{t('trip.latestStart')}</span>
@@ -184,14 +252,15 @@
 				max="23:30"
 				value={minToHHMM(view.tripMaxMin)}
 				onchange={onMaxChange}
+				disabled={allDay || isRightNow}
 			/>
-			<button type="button" class="now-btn" onclick={setMaxNow} title={t('trip.nowTitle')}>{t('trip.now')}</button>
+			<button type="button" class="now-btn" onclick={setMaxNow} title={t('trip.nowTitle')} disabled={allDay || isRightNow}>{t('trip.now')}</button>
 		</label>
 		<label>
 			<span class="muted">{t('trip.duration')}</span>
 			<select onchange={onDurationChange} value={view.tripDurationH}>
 				{#each DURATIONS as d}
-					<option value={d}>{t('trip.hoursSuffix', { n: d })}</option>
+					<option value={d}>{formatDuration(d)}</option>
 				{/each}
 			</select>
 		</label>
@@ -201,7 +270,24 @@
 		</div>
 	</div>
 
-	{#if bestOverall}
+	{#if isRightNow && rightNowWindow}
+		{@const rnCss = scoreToCss(rightNowWindow.score)}
+		<button
+			type="button"
+			class="best-pick"
+			style="border-left: 4px solid {rnCss.border}; background: {rnCss.bg};"
+			onclick={() => selectWindow(rightNowWindow, 1)}
+			title={t('trip.clickToHighlight')}
+		>
+			<div style="font-size: 1.1em;">
+				<strong>{t('trip.rightNowAt', { time: rightNowWindow.startTime.slice(11, 16) })}</strong> —
+				<strong>{rightNowWindow.score}/100</strong>
+			</div>
+			<div class="muted" style="margin-top: 0.25rem;">
+				{summariseConditions(rightNowWindow.hours)}
+			</div>
+		</button>
+	{:else if bestOverall}
 		<button
 			type="button"
 			class="best-pick"
@@ -320,6 +406,25 @@
 		font: inherit;
 		font-size: 0.85em;
 		font-weight: 600;
+		cursor: pointer;
+	}
+	.now-btn:disabled,
+	.trip-finder input:disabled,
+	.trip-finder select:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
+	}
+	.all-day {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.all-day input[type='checkbox'] {
+		width: 16px;
+		height: 16px;
+		accent-color: var(--good, #4ade80);
 		cursor: pointer;
 	}
 	.now-btn:hover {

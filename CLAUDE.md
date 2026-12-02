@@ -4,82 +4,67 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository Overview
 
-This is **experimental** - a sandbox for experimental ideas and proofs of concept by xorio. Contains multiple independent sub-projects that explore different concepts.
+This is **experimental** — a sandbox for experimental ideas and proofs of concept by xorio. It contains multiple independent sub-projects at very different maturity levels: one deployed app, a couple of working prototypes, and several idea/planning documents with **no code**. Check what actually exists in a sub-project before assuming an implementation is present.
 
 ## Sub-Projects
 
-### llm-password-reset (GUARD)
-A semantic authentication system using LLM embeddings for "fuzzy" password reset. Users prove identity through meaning-based matching rather than exact string matching.
+### weather-voodoo — deployed app (the flagship)
 
-**Tech stack:** Python 3.12, FastAPI, SQLite, sentence-transformers (SBERT), bcrypt, PyTorch
+SvelteKit PWA with hour-by-hour fused weather forecasts for routes, waypoint trips, and fixed locations, plus trip-window scoring. Deployed on Vercel.
 
-**Run locally:**
-```bash
-cd llm-password-reset
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn guard_server:app --reload --port 8000
-```
+**It has its own `weather-voodoo/CLAUDE.md`** — commands, architecture, deploy pitfalls, and the mandatory i18n workflow live there. Read it before making any change in that directory.
 
-**Run with Docker:**
-```bash
-cd llm-password-reset
-echo "NGROK_AUTHTOKEN=your_token" > .env
-docker-compose up --build
-```
+### solar-eclipse-2026 — deployable app
 
-**Key endpoints:**
-- `GET /user/{user_id}` - Check user existence and lock status
-- `POST /enroll` - Register user with password and semantic phrases
-- `POST /verify` - Authenticate via password or semantic phrase matching
-- `POST /update_account` - Update password after verification
+SvelteKit site about the 12 August 2026 total solar eclipse, with an interactive sky simulator and a
+map of the path of totality. Deploys to Vercel as fully prerendered static output.
 
-**Architecture:**
-- `guard_server.py` - Main FastAPI application with all endpoints
-- Uses SBERT model `all-MiniLM-L6-v2` for embedding phrases (384-dimensional vectors)
-- SQLite database (`guard_secure.db`) with tables: `users`, `phrases`, `auth_context`
-- Verification thresholds: >=0.80 authorized, 0.60-0.80 ambiguous (one clarification allowed), <0.60 denied
-- Account lockout after 3 failed attempts (10 min cooldown)
+Everything is computed at runtime from NASA's Besselian elements — there are no lookup tables — so
+the maths in `src/lib/eclipse/` is load-bearing for every number on every page. `pnpm test` checks it
+against published predictions (greatest eclipse, path width, gamma, and per-city durations); **run it
+before touching anything in that directory.** Two conventions there are easy to get wrong and are
+documented in the README: the ephemeris-meridian correction to `mu`, and the fact that NASA's quoted
+"eclipse magnitude" for a central eclipse is the Moon/Sun diameter ratio rather than the standard
+magnitude formula.
 
-### llm-linter
-Exploration of using LLMs as static code analyzers. Currently contains planning/approach documentation only.
+### pi-artifacts — moved
 
-### ansible
-Infrastructure automation experiments with Ansible and Docker.
+Claude-style live artifacts on Cloudflare now live in their own repository,
+[radumarias/pi-artifacts](https://github.com/radumarias/pi-artifacts). Nothing of it remains here.
 
-### weather-voodoo
-SvelteKit app showing hour-by-hour fused weather forecasts for routes and fixed locations, with trip-window scoring.
+### llm-git-conflict-resolve — working prototype
 
-**Tech stack:** SvelteKit (Svelte 5 runes), TypeScript, MapLibre GL, Vitest, Vercel adapter
+LLM-assisted git merge-conflict resolution driven by semantic intent (commit messages + three-way diff) rather than textual diffs. Python 3 stdlib only.
 
-**Run locally:**
-```bash
-cd weather-voodoo
-pnpm install
-pnpm dev
-```
+- Core tool: `python3 skill/git_tools.py {list|extract <file>|verify <file>}` — JSON output. `list` parses `git status --porcelain` for conflicts, `extract` pulls base/local/remote (`git show :1: :2: :3:`) plus commit intent, `verify` AST-checks Python syntax.
+- `skill/instructions.md` is the Claude Code skill prompt defining the `scan` / `resolve <file>` / `apply` workflow.
+- Demo conflict repos: `make rename`, `make logic`; clean up with `make clean`.
 
-**Localization (i18n)** — required for any text-facing change:
+### ice-cube-simulator — working demo
 
-- Source of truth dictionary: `weather-voodoo/src/lib/i18n/en.ts`. The exported `Dict` type defines the shape every locale must implement.
-- Supported locales: English (`en`), Thai (`th`), Romanian (`ro`). Files: `src/lib/i18n/{en,th,ro}.ts`.
-- Reactive locale state + `t(key, vars?)` helper: `src/lib/i18n/index.svelte.ts`.
-- Locale is part of the URL state (`lng=` param) and is also persisted in localStorage (`wx-voodoo-locale`).
-- Language switcher lives in the layout header: `src/lib/components/LanguageSwitcher.svelte`.
+Single-file, dependency-free canvas simulator (`ice-cube-simulator/index.html`) of why ice floats and how it melts: draggable buoyancy tank (91.7 % / 8.3 % split), hexagonal-lattice vs liquid molecular views tied to the melt animation, exact densities (ice Ih 0.9167 vs water 0.9998 g/cm³ at 0 °C). Open the file directly — no build step. The physics constants are load-bearing and documented in its README; keep them exact if you touch it.
 
-**When adding or changing any user-facing text:**
+### screen-narrator-d1 — working prototype
 
-1. Add (or update) the key in `src/lib/i18n/en.ts` — extend the `Dict` type if it's a new key.
-2. Add the equivalent translation in **every** other locale file (`th.ts`, `ro.ts`) — never leave keys English-only. TypeScript will fail the build if a locale is missing a key.
-3. Use `t('your.key', { vars })` in the component instead of hardcoding strings. Interpolation uses `{name}` placeholders.
-4. Strings inside `.ts` library helpers should be returned as **keys** or **structured data**, not pre-localized strings — let the component call `t()`.
-5. Tooltips (`title=`), `aria-label`, placeholders, toast messages, document title, and error messages are user-facing too — translate them.
+Tests Liquid AI's d1-ultra decision model as the "should I announce this?" gate of a screen narrator for blind users. TypeScript on Node 22 with pnpm. The README has the design, the quick start and the first results.
 
-If you add a new locale, add it to `LOCALES` and `LOCALE_NAMES` in `src/lib/i18n/index.svelte.ts`, and to the `isLocale` predicate.
+- Pipeline: `pnpm capture` (Playwright renders `fixtures/*.html` into before/after pairs, written to `data/pairs/index.json`), then `pnpm bench` (backends × pairs, written to `runs/<id>/results.json`), then `pnpm report`. `pnpm live` is the screen-sharing page that speaks. `pnpm test`, `pnpm typecheck`.
+- `src/types.ts`, `src/questions.ts` and `src/policy.ts` are the shared contracts. Every backend derives its fields from the question set, so a new question key needs no backend edits; map it onto `Prediction` in `toPrediction` (`src/backends/liquid.ts`). Claude settings and pricing live only in `src/anthropic.ts`.
+- `pnpm bench` spends real money on paid backends (Liquid costs cents; the Claude `vlm` backend costs more). Run `--dry-run` first, then `--limit`. Answers are cached in `runs/cache/`.
+- Published results: [screen-narrator-d1.vercel.app](https://screen-narrator-d1.vercel.app) (Vercel team "xorio's projects"). To update it: `pnpm site [runId]` builds `public/` (the report + its screenshots), then `vercel deploy --prod --yes` **from inside `screen-narrator-d1/`**, where `.vercel/` links the project. `.vercelignore` uploads only `public/` and `vercel.json`, so no source, `.env`, `data/` or `runs/` leaves the machine.
+- `.env` holds `LIQUID_API_KEY` and is gitignored. A hook blocks any Bash command that names `.env`; `src/env.ts` loads it.
 
-## Development Notes
+### mermaid-actions — working demo
 
-- The GUARD frontend is a Custom GPT (ChatGPT Agent) - not a traditional website
-- Raw passphrases are never stored; only vector embeddings are persisted (zero-knowledge approach)
-- The `guard_openai.yaml` file contains the OpenAPI schema for the Custom GPT actions
+Plain Markdown + Mermaid docs whose diagram nodes carry actions, executed by `mermaid-actions/viewer.html` (Pele 1.10.0 + marked 16.1.2 from jsdelivr, no build step). Actions are `click node href` lines: real URLs and `./doc.md#heading` jumps, plus the `action:copy|toggle|show?…` scheme that Pele admits through `linkSchemes`. Serve the folder with any static server and open `viewer.html`. The behaviour lives in `mermaid-actions.js`; the Obsidian and VS Code hosts ship generated bundles (`obsidian/main.js`, `vscode/extension.js`, `vscode/media/preview.js`, the host `*.css`), so after editing `mermaid-actions.js`, `mermaid-actions.css` or a `*.src.*` file run `node mermaid-actions/build-hosts.mjs` (`--check` for staleness) and `node --test mermaid-actions/test/core.test.mjs`. The README lists Pele gotchas that matter when editing the docs: nodes carry `data-id` not `id`, Mermaid theme config is ignored in favour of `--pele-*` CSS variables, collapsed subgraphs and extra spaces in `click` lines are parse errors.
+
+### ansible — working infra example
+
+Tutorial-scale Ansible + Docker playground: one container runs Apache, another runs the playbook against it. Run with `docker-compose up --build` from `ansible/`.
+
+### Idea / planning docs only (no code)
+
+- **llm-password-reset** — concept for semantic ("fuzzy") password reset via LLM embeddings instead of exact security-question answers. README only.
+- **llm-linter** — roadmap for using LLMs as static analyzers (prompts → skills → MCP → CI). README only.
+- **AI-agents-delegate-actions** — design notes on reducing MCP context bloat via a tool-search/sub-agent proxy pattern. README only.
+- **generative-ui**, **n8n** — placeholder link dumps / empty scratch spaces.

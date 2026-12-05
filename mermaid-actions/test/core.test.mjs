@@ -1,7 +1,7 @@
 // node --test mermaid-actions/test/core.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { register, run, parseClicks, nodeIdOf } from '../mermaid-actions.js';
+import { register, run, parseClicks, parseStatus, nodeIdOf } from '../mermaid-actions.js';
 
 const ctx = () => { const t = []; return { toasts: t, toast: m => t.push(m), doc: {}, root: {} }; };
 
@@ -16,6 +16,19 @@ test('parseClicks keeps only action: targets, with tooltip, href optional', () =
   assert.deepEqual(Object.keys(c), ['a', 'b']);
   assert.deepEqual(c.a, { href: 'action:copy?text=hi', tooltip: 'Copy it' });
   assert.equal(c.b.tooltip, '');
+});
+
+test('parseStatus reads %% status lines', () => {
+  const s = parseStatus([
+    'flowchart LR',
+    '  %% status build github-run?repo=xoriors/experimental&branch=main',
+    '  %% status check http?url=https%3A%2F%2Fweather-voodoo.vercel.app',
+    '  %% just a comment',
+  ].join('\n'));
+  assert.deepEqual(Object.keys(s), ['build', 'check']);
+  assert.equal(s.build.source, 'github-run');
+  assert.equal(s.build.params.get('repo'), 'xoriors/experimental');
+  assert.equal(s.check.params.get('url'), 'https://weather-voodoo.vercel.app');
 });
 
 test('run: registered, unknown and throwing actions', () => {

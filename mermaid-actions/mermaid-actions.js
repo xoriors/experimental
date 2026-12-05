@@ -117,6 +117,18 @@ function parseClicks(source) {
   return out;
 }
 
+// `%% status <nodeId> <source>?<params>`, a Mermaid comment, so GitHub and Pele ignore it.
+const STATUS = /^\s*%%\s*status\s+([^\s"]+)\s+([a-z][\w-]*)(?:\?(\S*))?\s*$/i;
+
+function parseStatus(source) {
+  const out = Object.create(null);
+  for (const line of String(source).split(/\r?\n/)) {
+    const m = STATUS.exec(line);
+    if (m) out[m[1]] = { source: m[2], params: new URLSearchParams(m[3] ?? '') };
+  }
+  return out;
+}
+
 /**
  * Pele puts the Mermaid id in `data-id`; mermaid.js 10 names nodes `flowchart-<id>-<n>`. A renderer
  * with another convention is supported by extending this function, not by a lookup in a host.
@@ -163,4 +175,4 @@ function toaster(el, ms = 4000) {
   };
 }
 
-export { register, run, mount, parseClicks, nodeIdOf, decorate, watch, toaster };
+export { register, run, mount, parseClicks, parseStatus, nodeIdOf, decorate, watch, toaster };

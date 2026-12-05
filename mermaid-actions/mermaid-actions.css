@@ -4,4 +4,17 @@
 .pele a:hover rect, .pele a:hover polygon, .pele a:hover circle { stroke: var(--ma-accent); stroke-width: 2.5px; }
 .checked rect, .checked polygon, .checked circle { stroke: var(--ma-accent); stroke-width: 3px; }
 .checked .pele-label, .checked .nodeLabel { text-decoration: line-through; opacity: .6; }
+.ma-highlighted rect, .ma-highlighted polygon, .ma-highlighted circle, .ma-highlighted ellipse,
+.ma-highlighted path, .ma-highlighted line, .ma-highlighted text { stroke: var(--ma-accent); stroke-width: 3px; }
+.ma-muted { opacity: .2; transition: opacity .2s; }
+.ma-step-current rect, .ma-step-current polygon, .ma-step-current circle, .ma-step-current ellipse,
+.ma-step-current path, .ma-step-current line, .ma-step-current text { stroke: var(--ma-accent); stroke-width: 3px; }
+.ma-step-done { opacity: .55; }
+.ma-action-status, .ma-drilldown-bar { display: flex; align-items: center; gap: .75rem; margin: .75rem 0; padding: .65rem .85rem; border: 1px solid var(--border, currentColor); border-radius: 6px; background: var(--surface, transparent); color: var(--fg, currentColor); }
+.ma-drilldown { margin: .75rem 0; }
+.ma-drilldown-crumb { display: flex; gap: .35rem; margin: 0 0 .5rem; }
+.ma-drilldown-context { min-width: 0; overflow-wrap: anywhere; }
+.ma-action-status-env { margin-left: auto; padding: .1rem .5rem; border: 1px solid var(--border, currentColor); border-radius: 999px; white-space: nowrap; }
+.ma-action-status button, .ma-drilldown-bar button { margin-left: auto; padding: .4rem .7rem; border: 1px solid var(--border, currentColor); border-radius: 6px; background: var(--bg, transparent); color: inherit; font: inherit; cursor: pointer; }
+.ma-action-status button:hover, .ma-drilldown-bar button:hover { border-color: var(--ma-accent); }
 details.flash { outline-color: var(--ma-accent); }

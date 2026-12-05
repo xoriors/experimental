@@ -1,2 +1,7 @@
 body { --ma-accent: var(--interactive-accent); }
 details.flash { outline: 2px solid var(--ma-accent); }
+.ma-highlighted rect, .ma-highlighted polygon, .ma-highlighted circle, .ma-highlighted ellipse,
+.ma-highlighted path, .ma-highlighted line, .ma-highlighted text,
+.ma-step-current rect, .ma-step-current polygon, .ma-step-current circle, .ma-step-current ellipse,
+.ma-step-current path, .ma-step-current line, .ma-step-current text { stroke: var(--ma-accent); stroke-width: 3px; }
+.ma-muted, .ma-step-done { opacity: .45; }

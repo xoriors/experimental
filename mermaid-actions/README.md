@@ -38,11 +38,22 @@ flowchart LR
 | copy text to the clipboard | `"action:copy?text=…"` (URL-encoded) | viewer |
 | toggle a state class on the node | `"action:toggle?class=checked"` | viewer; `theme.css` styles `.checked` |
 | open a `<details>` block in the prose | `"action:show?id=rollback-steps"` | viewer |
+| open another diagram in the viewer | `"action:diagram?f=docs/sub.md&hash=details"` | viewer (same-origin `docs/*.md`) |
+| highlight one route | `"action:highlight?path=start,deploy,done"` | all hosts |
+| advance through diagram nodes | `"action:step?path=idle,running,done"` | all hosts |
+| copy text with frontmatter values | `"action:copy?text=Deploy%20%24%7Bproject%7D%20to%20%24%7Benv%7D"` | viewer |
+| open a source file in VS Code | `"vscode://file/path/to/file.js:12"` | viewer (requires VS Code protocol handler) |
 | link a kanban card to an issue | `@{ ticket: 54 }` + `ticketBaseUrl` in frontmatter | Mermaid |
 | mark meaning or state | `class fix,rollback warn` + `classDef`, or `A@{ shape: … }` | Mermaid and CSS |
 
-`action:` is the only non-standard part. It is a URL scheme, so it needs no new syntax and it
-stays inside the diagram text. To add one, call `register(name, fn)` from `mermaid-actions.js`;
+`action:` links stay inside the diagram text. In the viewer, `copy` replaces `${name}` placeholders
+from a `vars` frontmatter map, such as `vars: { scope: xoriors-staging }`. `diagram` accepts a
+relative Markdown file in the same `docs/` folder and an optional `hash` heading; the viewer shows a
+breadcrumb and a back button. `highlight` dims other nodes and shows the selected route, an optional
+environment badge, and a clear button. `step` advances through the listed ids and wraps to the first
+item after the last, for stepping through state or sequence flows. Hosts can customize routing
+through `onDiagram` and provide template values through `vars`. To add an action, call
+`register(name, fn)` from `mermaid-actions.js`;
 `fn(params, node, ctx)` receives the query parameters (`URLSearchParams`), the node's
 `<g data-id>` element and `ctx = { root, doc, toast }`.
 

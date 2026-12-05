@@ -12,6 +12,7 @@
   <nav aria-label="Docs">
     <a href="?f=docs/deploy-flow.md" data-doc="docs/deploy-flow.md">deploy-flow</a>
     <a href="?f=docs/runbook.md" data-doc="docs/runbook.md">runbook</a>
+    <a href="?f=docs/demo.md" data-doc="docs/demo.md">demo</a>
   </nav>
   <!-- theme-select -->
   <label>Theme
@@ -25,13 +26,15 @@
 <script type="module">
 import { marked } from 'https://cdn.jsdelivr.net/npm/marked@16.1.2/lib/marked.esm.js';
 import { mount } from 'https://cdn.jsdelivr.net/npm/pele@1.10.0/+esm';
-import { mount as mountActions, toaster } from './mermaid-actions.js';
+import { mount as mountActions, toaster, parseFrontmatter } from './mermaid-actions.js';
 
 // `action` is the one non-standard scheme. Pele keeps only the schemes listed here.
-const PELE = { linkSchemes: ['http', 'https', 'mailto', 'tel', 'action'], zoom: 'auto' };
+const PELE = { linkSchemes: ['http', 'https', 'mailto', 'tel', 'action', 'vscode'], zoom: 'auto' };
 const doc = document.getElementById('doc');
 const base = new URL('.', document.baseURI);   // the folder that holds viewer.html
 let current = '';                               // path of the open doc, relative to that folder
+let frontmatter = {};
+let drilldownStack = [];
 const mounted = [];
 
 // [theme-select] auto follows the OS, light/dark force it. Stored per browser only.
@@ -57,7 +60,7 @@ const docUrl = file => {
   } catch { return null; }
 };
 let latest = 0;                                 // id of the newest show() call; older ones drop their result
-async function show(file, hash = '') {
+async function show(file, hash = '', drilldown = null) {
   const id = ++latest;
   const url = docUrl(file);
   if (!url) { doc.textContent = `Refusing to load ${file}: only docs/*.md is allowed`; return; }
@@ -72,12 +75,15 @@ async function show(file, hash = '') {
     return;
   }
   if (id !== latest) return;
-  md = md.replace(/^---\r?\n[\s\S]*?\r?\n---\n?/, '');                 // doc frontmatter
+  const fm = md.match(/^---\r?\n([\s\S]*?)\r?\n---\n?/);
+  for (const key of Object.keys(frontmatter)) delete frontmatter[key];
+  if (fm) { Object.assign(frontmatter, parseFrontmatter(fm[1])); md = md.slice(fm[0].length); }
   const sources = [];
   md = md.replace(/```mermaid\r?\n([\s\S]*?)```/g, (_, src) => `\n<div class="diagram" data-i="${sources.push(src) - 1}"></div>\n`);
   for (const m of mounted.splice(0)) m.destroy();
   doc.innerHTML = marked.parse(md);
   for (const h of doc.querySelectorAll('h1,h2,h3,h4,h5,h6')) if (!h.id) h.id = slug(h.textContent);
+  if (drilldown) addDrilldownBar(drilldown);
   for (const el of doc.querySelectorAll('.diagram')) mounted.push(mount(el, sources[el.dataset.i], PELE));
   current = file;
   for (const a of document.querySelectorAll('nav a')) {
@@ -87,6 +93,41 @@ async function show(file, hash = '') {
   if (hash) jump(hash); else window.scrollTo(0, 0);
 }
 const slug = t => t.trim().toLowerCase().replace(/[^\w]+/g, '-').replace(/^-|-$/g, '');
+function addDrilldownBar({ from, label, file }) {
+  const section = document.createElement('section');
+  section.className = 'ma-drilldown';
+  const crumb = document.createElement('nav');
+  crumb.className = 'ma-drilldown-crumb';
+  const backFile = from.split('/').pop().replace(/\.md$/, '');
+  const link = document.createElement('a');
+  link.href = `?f=${encodeURIComponent(from)}`;
+  link.textContent = backFile;
+  link.addEventListener('click', event => {
+    event.preventDefault();
+    const previous = drilldownStack.pop();
+    if (previous) show(previous.file, previous.hash);
+  });
+  crumb.append(link, document.createTextNode(' › '));
+  const strong = document.createElement('strong');
+  strong.textContent = label || 'Diagram';
+  crumb.append(strong);
+  const bar = document.createElement('div');
+  bar.className = 'ma-drilldown-bar';
+  const opened = document.createElement('span');
+  opened.className = 'ma-drilldown-context';
+  opened.textContent = `Opened from node ${label || 'Diagram'} with action:diagram?f=${file}`;
+  const back = document.createElement('button');
+  back.type = 'button';
+  back.textContent = `← Back to ${backFile}`;
+  back.addEventListener('click', () => {
+    const previous = drilldownStack.pop();
+    if (previous) show(previous.file, previous.hash);
+  });
+  bar.append(opened, back);
+  section.append(crumb, bar);
+  const heading = doc.querySelector('h1');
+  if (heading) heading.insertAdjacentElement('afterend', section); else doc.prepend(section);
+}
 const jump = hash => {
   let id = hash.slice(1);
   try { id = decodeURIComponent(id); } catch {}
@@ -100,6 +141,15 @@ const toast = toaster(document.getElementById('toast'));
 // This page only handles what is specific to a viewer: header nav, #heading jumps, ./doc.md links.
 mountActions(document, {
   toast,
+  vars: frontmatter,
+  onDiagram(file, hash, node) {
+    const target = new URL(file, new URL(current, base));
+    const next = target.pathname.slice(base.pathname.length);
+    const from = current;
+    const label = node?.textContent?.replace(/\s+/g, ' ').trim();
+    drilldownStack.push({ file: current, hash: '' });
+    show(next, hash ? (hash.startsWith('#') ? hash : `#${hash}`) : '', { from, label, file });
+  },
   onLink(href, a, e) {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;   // let the browser open new tabs
     if (a?.dataset.doc) {                                          // header nav

@@ -86,3 +86,26 @@ test('diagram action delegates navigation and step advances state nodes', () => 
   assert.equal(states[0].classList.values.has('ma-step-done'), true);
   assert.equal(states[1].classList.values.has('ma-step-current'), true);
 });
+
+test('a prose step link scopes to the diagram immediately above it', () => {
+  const c = ctx();
+  const classes = new Set();
+  const state = {
+    nodeType: 1,
+    id: '',
+    parentElement: null,
+    getAttribute: name => name === 'data-id' ? 'idle' : null,
+    classList: { toggle: (name, on) => on ? classes.add(name) : classes.delete(name) },
+  };
+  const diagram = {
+    dataset: {},
+    querySelectorAll: () => [state],
+    matches: selector => selector === '.diagram, .mermaid',
+    previousElementSibling: null,
+  };
+  const paragraph = { previousElementSibling: diagram };
+  const link = { closest: selector => selector === 'p, li' ? paragraph : null };
+  run('action:step?path=idle,running', link, c);
+  assert.equal(diagram.dataset.maStep, '0');
+  assert.equal(classes.has('ma-step-current'), true);
+});

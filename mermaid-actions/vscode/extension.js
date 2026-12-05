@@ -22,6 +22,7 @@ const MermaidActions = (() => {
  */
 
 const registry = new Map();
+const stepProgress = new WeakMap();
 
 function register(name, fn) {
   if (!/^[a-z][\w-]*$/i.test(name)) throw new TypeError(`Invalid action name: ${name}`);
@@ -83,7 +84,7 @@ register('diagram', (p, node, ctx) => {
 register('highlight', (p, node, ctx) => {
   const ids = (p.get('path') ?? '').split(',').map(s => s.trim()).filter(Boolean);
   if (!ids.length) throw new Error('Missing path (use ?path=a,b,c)');
-  const diagram = node?.closest?.('.diagram') ?? node?.closest?.('.mermaid') ?? node?.closest?.('svg') ?? ctx.root;
+  const diagram = actionDiagram(node, ctx);
   if (!diagram?.querySelectorAll) return;
   const labels = new Map();
   for (const el of diagram.querySelectorAll('[data-id], [id]')) {
@@ -100,9 +101,12 @@ register('step', (p, node, ctx) => {
   const ids = (p.get('path') ?? '').split(',').map(s => s.trim()).filter(Boolean);
   if (!ids.length) throw new Error('Missing step path (use ?path=a,b,c)');
   const key = ids.join(',');
-  const diagram = node?.closest?.('.diagram') ?? node?.closest?.('.mermaid') ?? node?.closest?.('svg') ?? ctx.root;
-  const current = Number(diagram?.dataset?.maStepKey === key ? diagram.dataset.maStep : -1);
+  const diagram = actionDiagram(node, ctx);
+  const progress = stepProgress.get(diagram) ?? new Map();
+  const current = progress.get(key) ?? -1;
   const next = (current + 1) % ids.length;
+  progress.set(key, next);
+  stepProgress.set(diagram, progress);
   if (diagram?.dataset) { diagram.dataset.maStepKey = key; diagram.dataset.maStep = String(next); }
   for (const el of diagram?.querySelectorAll?.('[data-id], [id]') ?? []) {
     const n = nodeIdOf(el);
@@ -112,6 +116,17 @@ register('step', (p, node, ctx) => {
   }
   ctx.toast(`Step ${next + 1} of ${ids.length}: ${ids[next]}`);
 });
+
+function actionDiagram(node, ctx) {
+  const nested = node?.closest?.('.diagram') ?? node?.closest?.('.mermaid') ?? node?.closest?.('svg');
+  if (nested) return nested;
+  // A standalone Markdown action link after a diagram can target that preceding diagram.
+  const block = node?.closest?.('p, li');
+  for (let prev = block?.previousElementSibling; prev; prev = prev.previousElementSibling) {
+    if (prev.matches?.('.diagram, .mermaid')) return prev;
+  }
+  return ctx.root;
+}
 
 function showActionStatus(diagram, ctx, labels) {
   const doc = ctx.doc;
@@ -208,7 +223,7 @@ function mount(root, opts = {}) {
     if (href.startsWith('action:')) {
       e.preventDefault();
       e.stopPropagation();
-      run(href, nodeIdOf(e.target)?.el ?? null, ctx);
+      run(href, nodeIdOf(e.target)?.el ?? e.target, ctx);
     } else {
       opts.onLink?.(href, a, e);
     }

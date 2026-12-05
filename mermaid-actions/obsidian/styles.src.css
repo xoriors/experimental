@@ -1,7 +1,11 @@
 body { --ma-accent: var(--interactive-accent); }
 details.flash { outline: 2px solid var(--ma-accent); }
 .ma-highlighted rect, .ma-highlighted polygon, .ma-highlighted circle, .ma-highlighted ellipse,
-.ma-highlighted path, .ma-highlighted line, .ma-highlighted text,
+.ma-highlighted path, .ma-highlighted line, rect.ma-highlighted, polygon.ma-highlighted,
+circle.ma-highlighted, ellipse.ma-highlighted, path.ma-highlighted, line.ma-highlighted,
 .ma-step-current rect, .ma-step-current polygon, .ma-step-current circle, .ma-step-current ellipse,
-.ma-step-current path, .ma-step-current line, .ma-step-current text { stroke: var(--ma-accent); stroke-width: 3px; }
+.ma-step-current path, .ma-step-current line, rect.ma-step-current, polygon.ma-step-current,
+circle.ma-step-current, ellipse.ma-step-current, path.ma-step-current, line.ma-step-current { stroke: var(--ma-accent); stroke-width: 3px; }
+.ma-highlighted text, text.ma-highlighted { fill: var(--fg, currentColor); stroke: none !important; stroke-width: 0; font-weight: 600; }
+.ma-step-current text, text.ma-step-current { fill: var(--fg, currentColor); stroke: none !important; stroke-width: 0; font-weight: 700; }
 .ma-muted, .ma-step-done { opacity: .45; }

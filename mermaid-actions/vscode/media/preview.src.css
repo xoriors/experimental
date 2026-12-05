@@ -3,7 +3,11 @@ details.flash { outline: 2px solid var(--ma-accent); }
 .ma-toast { position: fixed; right: 12px; bottom: 12px; max-width: 60ch; padding: .4rem .7rem; border-radius: 4px; background: var(--vscode-editorWidget-background); color: var(--vscode-editorWidget-foreground); border: 1px solid var(--vscode-editorWidget-border); opacity: 0; transition: opacity .2s; pointer-events: none; }
 .ma-toast.on { opacity: 1; }
 .ma-highlighted rect, .ma-highlighted polygon, .ma-highlighted circle, .ma-highlighted ellipse,
-.ma-highlighted path, .ma-highlighted line, .ma-highlighted text,
+.ma-highlighted path, .ma-highlighted line, rect.ma-highlighted, polygon.ma-highlighted,
+circle.ma-highlighted, ellipse.ma-highlighted, path.ma-highlighted, line.ma-highlighted,
 .ma-step-current rect, .ma-step-current polygon, .ma-step-current circle, .ma-step-current ellipse,
-.ma-step-current path, .ma-step-current line, .ma-step-current text { stroke: var(--ma-accent); stroke-width: 3px; }
+.ma-step-current path, .ma-step-current line, rect.ma-step-current, polygon.ma-step-current,
+circle.ma-step-current, ellipse.ma-step-current, path.ma-step-current, line.ma-step-current { stroke: var(--ma-accent); stroke-width: 3px; }
+.ma-highlighted text, text.ma-highlighted { fill: var(--fg, currentColor); stroke: none !important; stroke-width: 0; font-weight: 600; }
+.ma-step-current text, text.ma-step-current { fill: var(--fg, currentColor); stroke: none !important; stroke-width: 0; font-weight: 700; }
 .ma-muted, .ma-step-done { opacity: .45; }

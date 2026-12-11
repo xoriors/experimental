@@ -39,7 +39,7 @@ header { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; p
 nav { display: flex; gap: 1rem; }
 header a { color: var(--accent); }
 nav a[aria-current] { font-weight: 600; text-decoration: none; }
-header select { font: inherit; background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 4px; padding: .15rem .3rem; }
+header select, header button { font: inherit; background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 4px; padding: .15rem .3rem; }
 #toast { margin-left: auto; color: var(--muted); opacity: 0; transition: opacity .2s; min-width: 0; }
 #toast.on { opacity: 1; }
 main { max-width: 56rem; margin: 0 auto; padding-block: 1rem 4rem; min-width: 0; }

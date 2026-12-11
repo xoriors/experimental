@@ -14,9 +14,10 @@ const MermaidActions = (() => {
  *   decorate(root, clicks, cls)  add `cls` to the nodes that have an action
  *   watch(root, fn)      call fn now and, once per burst, after DOM changes under root; returns disconnect
  *   toaster(el, ms)      a toast(msg) function that shows `msg` in `el` by toggling its `on` class
+ *   toggleStore(storage, key)  remembers `toggle` per doc: { read, set, clear, apply(root) }
  *
  * `fn` gets the URL's query as URLSearchParams, the node's element (or null) and
- * ctx = { root, doc, toast }.
+ * ctx = { root, doc, toast, state }.
  *
  * Keep a single `export { … };` statement as the last line: build-hosts.mjs turns this file
  * into the self-contained scripts the Obsidian and VS Code hosts ship.
@@ -38,9 +39,12 @@ register('copy', (p, node, ctx) => {
     .then(() => ctx.toast(`Copied: ${text}`), () => ctx.toast(`Clipboard blocked here, the text is: ${text}`));
 });
 
-register('toggle', (p, node) => {
+register('toggle', (p, node, ctx) => {
   const cls = p.get('class');
-  if (node && cls) node.classList.toggle(cls);
+  if (!node || !cls) return;
+  const on = node.classList.toggle(cls);
+  const id = nodeIdOf(node)?.id;
+  if (id !== undefined) ctx.state?.set(id, cls, on);
 });
 
 register('show', (p, node, ctx) => {
@@ -78,12 +82,14 @@ function run(href, node, ctx) {
  *                           Without it the href of the enclosing <a> is used.
  *   onLink(href, a, event)  called for every other click that has an href (nav, #heading, ./doc.md)
  *   capture                 listen in the capture phase, to run before the host's own handlers
+ *   state                   a toggleStore(); `toggle` records each change in it
  */
 function mount(root, opts = {}) {
   const ctx = {
     root,
     doc: root.ownerDocument ?? root,
     toast: opts.toast ?? (msg => console.info('[mermaid-actions]', msg)),
+    state: opts.state ?? null,
   };
   const onClick = e => {
     if (!(e.target instanceof Element)) return;
@@ -166,7 +172,42 @@ function toaster(el, ms = 4000) {
   };
 }
 
-return { register, run, mount, parseClicks, nodeIdOf, decorate, watch, toaster };
+/**
+ * Remembers what `toggle` did, so a reload keeps the ticks. `storage` is a Storage (localStorage);
+ * `key` is a string or a function returning one, so a host that swaps docs in place keeps one store.
+ * Stored as JSON { nodeId: { className: on } }. Off is stored too: it overrides a class the doc sets.
+ */
+function toggleStore(storage, key) {
+  const k = () => (typeof key === 'function' ? key() : key);
+  const read = () => {
+    let v;
+    try { v = JSON.parse(storage.getItem(k()) ?? '{}'); } catch { v = null; }
+    return Object.assign(Object.create(null), v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+  };
+  const classes = v => (v && typeof v === 'object' ? Object.entries(v) : []).filter(([c]) => /^[\w-]+$/.test(c));
+  return {
+    read,
+    set(id, cls, on) {
+      const s = read();
+      s[id] = Object.assign(Object.create(null), Object.fromEntries(classes(s[id])), { [cls]: !!on });
+      try { storage.setItem(k(), JSON.stringify(s)); } catch {}
+    },
+    clear() {
+      try { storage.removeItem(k()); } catch {}
+    },
+    // Re-applies the stored classes; safe to call on every render (pair it with watch()).
+    apply(root) {
+      const s = read();
+      for (const el of root.querySelectorAll('[data-id], [id]')) {
+        const n = nodeIdOf(el);
+        if (!n || n.el !== el || !Object.hasOwn(s, n.id)) continue;
+        for (const [cls, on] of classes(s[n.id])) el.classList.toggle(cls, !!on);
+      }
+    },
+  };
+}
+
+return { register, run, mount, parseClicks, nodeIdOf, decorate, watch, toaster, toggleStore };
 })();
 // VS Code host, preview webview side. Finds the diagram a click landed in, looks up the node's
 // action in the data element placed just before it, and runs it.

@@ -36,7 +36,7 @@ flowchart LR
 | jump to a heading in the same doc | `"#tests"` | the browser |
 | open another doc at a heading | `"./runbook.md#after-a-release"` | viewer rewrites it to `?f=…#…` |
 | copy text to the clipboard | `"action:copy?text=…"` (URL-encoded) | viewer |
-| toggle a state class on the node | `"action:toggle?class=checked"` | viewer; `theme.css` styles `.checked` |
+| toggle a state class on the node | `"action:toggle?class=checked"` | viewer; `theme.css` styles `.checked`; kept across reloads (see below) |
 | open a `<details>` block in the prose | `"action:show?id=rollback-steps"` | viewer |
 | link a kanban card to an issue | `@{ ticket: 54 }` + `ticketBaseUrl` in frontmatter | Mermaid |
 | mark meaning or state | `class fix,rollback warn` + `classDef`, or `A@{ shape: … }` | Mermaid and CSS |
@@ -44,7 +44,16 @@ flowchart LR
 `action:` is the only non-standard part. It is a URL scheme, so it needs no new syntax and it
 stays inside the diagram text. To add one, call `register(name, fn)` from `mermaid-actions.js`;
 `fn(params, node, ctx)` receives the query parameters (`URLSearchParams`), the node's
-`<g data-id>` element and `ctx = { root, doc, toast }`.
+`<g data-id>` element and `ctx = { root, doc, toast, state }`.
+
+### Toggled state
+
+The viewer keeps what `toggle` did in `localStorage`, keyed by the doc path and the node's
+`data-id`, and puts it back after each render, so a reload keeps the ticks. An untick is kept too,
+so it overrides a `class smoke checked` line in the doc. **Reset** in the header forgets the state of
+the open doc. The state is per browser and is not written back into the Markdown yet (#60, step 2).
+A host opts in by passing `state: toggleStore(localStorage, key)` to `mount` and calling
+`state.apply(root)` after the diagram renders (for example from `watch`).
 
 ## The library and its hosts
 
@@ -55,6 +64,7 @@ import { register, mount } from './mermaid-actions.js';
 register('open-ticket', (p) => window.open(`https://example.com/t/${p.get('id')}`));
 const { destroy } = mount(document, {
   toast: msg => console.log(msg),         // how a host shows messages
+  // state: toggleStore(localStorage, 'mermaid-actions:docs/a.md'), // keep toggles across reloads
   onLink: (href, a, event) => {},         // other clicks with an href (nav, #heading, ./doc.md)
   // clicks: (target) => parseClicks(src), // for hosts whose renderer strips the link
 });
@@ -112,7 +122,7 @@ Checked against Pele 1.10.0:
 ## Files
 
 ```
-mermaid-actions.js   the library: register / mount / parseClicks / nodeIdOf / decorate, built-in actions
+mermaid-actions.js   the library: register / mount / parseClicks / nodeIdOf / decorate / toggleStore, built-in actions
 viewer.html          Markdown → HTML (marked 16.1.2), each ```mermaid block → Pele 1.10.0, uses the library
 obsidian/            Obsidian plugin (main.src.js → generated main.js, manifest.json, styles.css)
 vscode/              VS Code Markdown preview extension (extension.src.js, media/preview.src.js, generated bundles)

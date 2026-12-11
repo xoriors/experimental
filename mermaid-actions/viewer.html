@@ -18,6 +18,7 @@
     <select id="theme"><option value="auto">auto</option><option value="light">light</option><option value="dark">dark</option></select>
   </label>
   <!-- /theme-select -->
+  <button type="button" id="reset" title="Forget the ticks saved for this doc in this browser">Reset</button>
   <span id="toast" role="status" aria-live="polite"></span>
 </header>
 <main id="doc"></main>
@@ -25,7 +26,7 @@
 <script type="module">
 import { marked } from 'https://cdn.jsdelivr.net/npm/marked@16.1.2/lib/marked.esm.js';
 import { mount } from 'https://cdn.jsdelivr.net/npm/pele@1.10.0/+esm';
-import { mount as mountActions, toaster } from './mermaid-actions.js';
+import { mount as mountActions, toaster, toggleStore, watch } from './mermaid-actions.js';
 
 // `action` is the one non-standard scheme. Pele keeps only the schemes listed here.
 const PELE = { linkSchemes: ['http', 'https', 'mailto', 'tel', 'action'], zoom: 'auto' };
@@ -95,11 +96,29 @@ const jump = hash => {
 
 const toast = toaster(document.getElementById('toast'));
 
+// Toggled state survives a reload: kept in localStorage per doc path and node data-id, and re-applied
+// whenever Pele (re)renders a diagram. Reset forgets it for the open doc and renders the doc afresh.
+let storage = null;
+try { storage = localStorage; } catch {}                // blocked storage: toggles stay DOM-only
+const state = storage && toggleStore(storage, () => `mermaid-actions:${current}`);
+const reset = document.getElementById('reset');
+if (state) {
+  watch(doc, () => { if (current) state.apply(doc); });
+  reset.onclick = async () => {
+    state.clear();
+    const y = window.scrollY;
+    await show(current);
+    window.scrollTo(0, y);
+    toast(`Cleared the saved state of ${current}`);
+  };
+} else reset.hidden = true;
+
 // 3. Actions live in mermaid-actions.js. To add one: `register('name', (params, node, ctx) => …)`
 // from './mermaid-actions.js', then use it as `click node href "action:name?key=value"`.
 // This page only handles what is specific to a viewer: header nav, #heading jumps, ./doc.md links.
 mountActions(document, {
   toast,
+  state,
   onLink(href, a, e) {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;   // let the browser open new tabs
     if (a?.dataset.doc) {                                          // header nav

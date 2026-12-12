@@ -19,20 +19,33 @@
   </label>
   <!-- /theme-select -->
   <button type="button" id="reset" title="Forget the ticks saved for this doc in this browser">Reset</button>
+  <button type="button" id="save" title="Write the ticks into the doc as class lines">Save to doc</button>
   <span id="toast" role="status" aria-live="polite"></span>
 </header>
 <main id="doc"></main>
+<dialog id="save-dialog" aria-labelledby="save-title">
+  <h2 id="save-title">Write the ticks into <code id="save-file"></code></h2>
+  <p>These lines change in the Mermaid source:</p>
+  <pre id="save-changes"></pre>
+  <p id="save-hint"></p>
+  <div class="actions">
+    <button type="button" id="save-cancel">Cancel</button>
+    <button type="button" id="save-copy">Copy Markdown</button>
+    <button type="button" id="save-write">Write to file…</button>
+  </div>
+</dialog>
 
 <script type="module">
 import { marked } from 'https://cdn.jsdelivr.net/npm/marked@16.1.2/lib/marked.esm.js';
 import { mount } from 'https://cdn.jsdelivr.net/npm/pele@1.10.0/+esm';
-import { mount as mountActions, toaster, toggleStore, watch } from './mermaid-actions.js';
+import { mount as mountActions, toaster, toggleStore, watch, writeState } from './mermaid-actions.js';
 
 // `action` is the one non-standard scheme. Pele keeps only the schemes listed here.
 const PELE = { linkSchemes: ['http', 'https', 'mailto', 'tel', 'action'], zoom: 'auto' };
 const doc = document.getElementById('doc');
 const base = new URL('.', document.baseURI);   // the folder that holds viewer.html
 let current = '';                               // path of the open doc, relative to that folder
+let source = '';                                // its Markdown, as fetched
 const mounted = [];
 
 // [theme-select] auto follows the OS, light/dark force it. Stored per browser only.
@@ -64,7 +77,7 @@ async function show(file, hash = '') {
   if (!url) { doc.textContent = `Refusing to load ${file}: only docs/*.md is allowed`; return; }
   let res, md;
   try {
-    res = await fetch(url);
+    res = await fetch(url, { cache: 'no-cache' });   // revalidate, so a doc written by Save shows up
     if (id !== latest) return;
     if (!res.ok) { doc.textContent = `Could not load ${file} (${res.status})`; return; }
     md = await res.text();
@@ -73,6 +86,7 @@ async function show(file, hash = '') {
     return;
   }
   if (id !== latest) return;
+  source = md;
   md = md.replace(/^---\r?\n[\s\S]*?\r?\n---\n?/, '');                 // doc frontmatter
   const sources = [];
   md = md.replace(/```mermaid\r?\n([\s\S]*?)```/g, (_, src) => `\n<div class="diagram" data-i="${sources.push(src) - 1}"></div>\n`);
@@ -102,6 +116,7 @@ let storage = null;
 try { storage = localStorage; } catch {}                // blocked storage: toggles stay DOM-only
 const state = storage && toggleStore(storage, () => `mermaid-actions:${current}`);
 const reset = document.getElementById('reset');
+const save = document.getElementById('save');
 if (state) {
   watch(doc, () => { if (current) state.apply(doc); });
   reset.onclick = async () => {
@@ -111,7 +126,68 @@ if (state) {
     window.scrollTo(0, y);
     toast(`Cleared the saved state of ${current}`);
   };
-} else reset.hidden = true;
+} else reset.hidden = save.hidden = true;
+
+// Save writes the state into the doc as `class <node> checked` lines (writeState), after a preview.
+// "Write to file…" uses the File System Access API (Chromium): the user picks the .md once per doc and
+// session; it refuses a file with another name or one that changed since the viewer loaded it.
+// "Copy Markdown" is the fallback everywhere else. Once written, the doc holds the state, so the
+// browser's copy is cleared.
+const dlg = document.getElementById('save-dialog');
+const handles = new Map();                     // doc path -> FileSystemFileHandle, this session only
+let pending = null;                            // { file, from, text, count } shown in the dialog
+const canWrite = 'showOpenFilePicker' in window;
+document.getElementById('save-write').hidden = !canWrite;
+document.getElementById('save-hint').textContent = canWrite
+  ? 'Write to file asks for the .md file in docs/ the first time.'
+  : 'This browser cannot write files: copy the Markdown and paste it into the doc.';
+save.onclick = () => {
+  const { text, changes } = writeState(source, state.read());
+  if (!changes.length) return toast('Nothing to write: the doc already matches the saved ticks');
+  pending = { file: current, from: source, text, count: changes.length };
+  document.getElementById('save-file').textContent = current;
+  const pre = document.getElementById('save-changes');
+  pre.replaceChildren(...changes.map(c => {
+    const line = document.createElement('span');
+    line.className = c.op === '+' ? 'add' : 'del';
+    line.textContent = `${c.op} ${c.line}\n`;
+    return line;
+  }));
+  dlg.showModal();
+};
+document.getElementById('save-cancel').onclick = () => dlg.close();
+document.getElementById('save-copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(pending.text);
+    dlg.close();
+    toast(`Copied the updated ${pending.file}; paste it over the doc`);
+  } catch { toast('Clipboard blocked here'); }
+};
+document.getElementById('save-write').onclick = async () => {
+  const { file, from, text, count } = pending;
+  const name = file.split('/').pop();
+  try {
+    let h = handles.get(file);
+    if (!h) {
+      [h] = await window.showOpenFilePicker({ id: 'mermaid-actions-docs', types: [{ description: 'Markdown', accept: { 'text/markdown': ['.md'] } }] });
+      if (h.name !== name) return toast(`Picked ${h.name}, expected ${name}: nothing written`);
+    }
+    if ((await h.requestPermission?.({ mode: 'readwrite' })) === 'denied') return toast('Write permission denied');
+    if ((await (await h.getFile()).text()) !== from) return toast(`${name} changed since it was loaded: reload, then save again`);
+    const w = await h.createWritable();
+    await w.write(text);
+    await w.close();
+    handles.set(file, h);
+    dlg.close();
+    state.clear();
+    const y = window.scrollY;
+    await show(file);
+    window.scrollTo(0, y);
+    toast(`Wrote ${count} line change${count === 1 ? '' : 's'} to ${name}`);
+  } catch (err) {
+    if (err?.name !== 'AbortError') toast(`Could not write ${name}: ${err?.message ?? err}`);
+  }
+};
 
 // 3. Actions live in mermaid-actions.js. To add one: `register('name', (params, node, ctx) => …)`
 // from './mermaid-actions.js', then use it as `click node href "action:name?key=value"`.

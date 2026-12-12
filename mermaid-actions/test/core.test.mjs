@@ -1,7 +1,7 @@
 // node --test mermaid-actions/test/core.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { register, run, parseClicks, nodeIdOf, toggleStore } from '../mermaid-actions.js';
+import { register, run, parseClicks, nodeIdOf, toggleStore, writeState } from '../mermaid-actions.js';
 
 const ctx = () => { const t = []; return { toasts: t, toast: m => t.push(m), doc: {}, root: {} }; };
 
@@ -83,4 +83,42 @@ test('toggleStore.apply restores on and off, clear forgets, bad data is ignored'
   state.apply(root);                                         // invalid class names are skipped
   s.setItem('a.md', 'not json');
   assert.deepEqual(Object.keys(state.read()), []);
+});
+
+test('writeState adds and removes class lines only for toggle nodes, and is idempotent', () => {
+  const md = [
+    '# Doc',
+    '',
+    '```mermaid',
+    'flowchart LR',
+    '  a --> smoke --> b --> c',
+    '  class b,c checked',
+    '  click smoke href "action:toggle?class=checked" "Mark as done"',
+    '  click b href "action:toggle?class=checked"',
+    '  click a href "action:copy?text=x"',
+    '```',
+    '',
+    'class smoke checked is prose, not a diagram line',
+  ].join('\n');
+  const state = { smoke: { checked: true }, b: { checked: false }, a: { checked: true }, c: { checked: false } };
+  const { text, changes } = writeState(md, state);
+  const out = text.split('\n');
+  assert.equal(out[5], '  class c checked');                        // b removed from the shared line; c has no toggle
+  assert.equal(out[6], '  class smoke checked');                    // inserted before smoke's click line
+  assert.equal(out[7], '  click smoke href "action:toggle?class=checked" "Mark as done"');
+  assert.equal(out.at(-1), 'class smoke checked is prose, not a diagram line');
+  assert.deepEqual(changes, [
+    { op: '+', line: 'class smoke checked' },
+    { op: '-', line: 'class b,c checked' },
+    { op: '+', line: 'class c checked' },
+  ]);
+  assert.deepEqual(writeState(text, state).changes, []);           // already written: nothing to do
+  assert.equal(writeState(md, {}).text, md);
+});
+
+test('writeState removes a lone class line and keeps CRLF line endings', () => {
+  const md = '```mermaid\r\nflowchart LR\r\n  x\r\n  class x checked\r\n  click x "action:toggle?class=checked"\r\n```\r\n';
+  const { text, changes } = writeState(md, { x: { checked: false } });
+  assert.equal(text, '```mermaid\r\nflowchart LR\r\n  x\r\n  click x "action:toggle?class=checked"\r\n```\r\n');
+  assert.deepEqual(changes, [{ op: '-', line: 'class x checked' }]);
 });

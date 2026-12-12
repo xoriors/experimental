@@ -51,7 +51,15 @@ stays inside the diagram text. To add one, call `register(name, fn)` from `merma
 The viewer keeps what `toggle` did in `localStorage`, keyed by the doc path and the node's
 `data-id`, and puts it back after each render, so a reload keeps the ticks. An untick is kept too,
 so it overrides a `class smoke checked` line in the doc. **Reset** in the header forgets the state of
-the open doc. The state is per browser and is not written back into the Markdown yet (#60, step 2).
+the open doc.
+
+**Save to doc** writes the state into the Markdown, so a runbook run can be committed: it previews
+the `class <node> checked` lines it adds or removes, then writes the file through the File System
+Access API (Chromium; you pick the `.md` once per doc and session) or copies the updated Markdown
+(other browsers). It refuses a file with another name or one that changed since the viewer loaded it,
+and clears the browser's copy once written. Only nodes with an `action:toggle` click line are touched;
+`writeState(markdown, state)` in the library does the rewrite, so other hosts can reuse it.
+
 A host opts in by passing `state: toggleStore(localStorage, key)` to `mount` and calling
 `state.apply(root)` after the diagram renders (for example from `watch`).
 
@@ -122,7 +130,7 @@ Checked against Pele 1.10.0:
 ## Files
 
 ```
-mermaid-actions.js   the library: register / mount / parseClicks / nodeIdOf / decorate / toggleStore, built-in actions
+mermaid-actions.js   the library: register / mount / parseClicks / nodeIdOf / decorate / toggleStore / writeState, built-in actions
 viewer.html          Markdown → HTML (marked 16.1.2), each ```mermaid block → Pele 1.10.0, uses the library
 obsidian/            Obsidian plugin (main.src.js → generated main.js, manifest.json, styles.css)
 vscode/              VS Code Markdown preview extension (extension.src.js, media/preview.src.js, generated bundles)

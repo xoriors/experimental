@@ -15,6 +15,7 @@ const MermaidActions = (() => {
  *   watch(root, fn)      call fn now and, once per burst, after DOM changes under root; returns disconnect
  *   toaster(el, ms)      a toast(msg) function that shows `msg` in `el` by toggling its `on` class
  *   toggleStore(storage, key)  remembers `toggle` per doc: { read, set, clear, apply(root) }
+ *   writeState(markdown, state)  { text, changes }: the state written into the doc as `class` lines
  *
  * `fn` gets the URL's query as URLSearchParams, the node's element (or null) and
  * ctx = { root, doc, toast, state }.
@@ -207,7 +208,63 @@ function toggleStore(storage, key) {
   };
 }
 
-return { register, run, mount, parseClicks, nodeIdOf, decorate, watch, toaster, toggleStore };
+const FENCE_OPEN = /^\s*(`{3,}|~{3,})\s*mermaid\b/;
+const CLASS_LINE = /^(\s*)class\s+(\S+)\s+([\w-]+)\s*;?\s*$/;
+
+/**
+ * Writes a toggleStore's state into Markdown as Mermaid `class <node> <cls>` lines, so the doc itself
+ * records it. Only nodes with an `action:toggle?class=…` click line in the same diagram are touched.
+ * On: a `class <node> <cls>` line goes just before the node's click line, unless one already names it.
+ * Off: the node is removed from every `class …,<node>,… <cls>` line (the line goes when it empties).
+ * Returns { text, changes: [{ op: '+' | '-', line }] }; `text === markdown` when nothing changes.
+ */
+function writeState(markdown, state) {
+  const src = String(markdown);
+  const eol = src.includes('\r\n') ? '\r\n' : '\n';
+  const lines = src.split(/\r?\n/);
+  const changes = [];
+  for (let i = 0; i < lines.length; i++) {
+    const open = FENCE_OPEN.exec(lines[i]);
+    if (!open) continue;
+    const close = new RegExp(`^\\s*${open[1][0]}{${open[1].length},}\\s*$`);
+    let end = i + 1;
+    while (end < lines.length && !close.test(lines[end])) end++;
+    const block = lines.slice(i + 1, end);
+    const clicks = parseClicks(block.join('\n'));
+    for (const id of Object.keys(clicks)) {
+      let u;
+      try { u = new URL(clicks[id].href); } catch { continue; }
+      const cls = u.pathname === 'toggle' && u.searchParams.get('class');
+      const on = cls && Object.hasOwn(state, id) && state[id] && typeof state[id] === 'object' ? state[id][cls] : undefined;
+      if (typeof on !== 'boolean' || !/^[\w-]+$/.test(cls)) continue;
+      const names = l => { const m = CLASS_LINE.exec(l); return m && m[3] === cls ? m[2].split(',') : null; };
+      if (on) {
+        if (block.some(l => names(l)?.includes(id))) continue;
+        const at = block.findIndex(l => CLICK.exec(l)?.[1] === id);
+        const line = `${/^\s*/.exec(block[at])[0]}class ${id} ${cls}`;
+        block.splice(at, 0, line);
+        changes.push({ op: '+', line: line.trim() });
+      } else {
+        for (let j = block.length - 1; j >= 0; j--) {
+          const ids = names(block[j]);
+          if (!ids?.includes(id)) continue;
+          const m = CLASS_LINE.exec(block[j]);
+          const rest = ids.filter(x => x !== id);
+          changes.push({ op: '-', line: block[j].trim() });
+          if (rest.length) {
+            block[j] = `${m[1]}class ${rest.join(',')} ${cls}`;
+            changes.push({ op: '+', line: block[j].trim() });
+          } else block.splice(j, 1);
+        }
+      }
+    }
+    lines.splice(i + 1, end - i - 1, ...block);
+    i += block.length + 1;
+  }
+  return { text: changes.length ? lines.join(eol) : src, changes };
+}
+
+return { register, run, mount, parseClicks, nodeIdOf, decorate, watch, toaster, toggleStore, writeState };
 })();
 // VS Code host, preview webview side. Finds the diagram a click landed in, looks up the node's
 // action in the data element placed just before it, and runs it.

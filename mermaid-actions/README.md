@@ -50,7 +50,9 @@ stays inside the diagram text. To add one, call `register(name, fn)` from `merma
 
 The viewer keeps what `toggle` did in `localStorage` under `mermaid-actions:v1:<doc path>`, per
 diagram (its index in the doc, `data-i`) and node `data-id`, and puts it back after each render, so a
-reload keeps the ticks. The same node id in two diagrams keeps two states. An untick is kept too, so it
+reload keeps the ticks. The same node id in two diagrams keeps two states. Each diagram's state is
+stamped with a hash of its source, so when a diagram is edited or the diagrams are reordered, its ticks
+are dropped rather than restored onto (or written into) another diagram. An untick is kept too, so it
 overrides a `class smoke checked` line in the doc. Opening a doc drops the state of diagrams and nodes
 it no longer has, so the storage does not grow. **Reset** in the header forgets the state of the open
 doc; it and **Save to doc** show only while there is state to act on.
@@ -65,7 +67,8 @@ rewrite, so other hosts can reuse it.
 
 A host opts in by passing `state: toggleStore(localStorage, key, { diagramOf, onChange })` to `mount`
 and calling `state.apply(root)` after the diagram renders (for example from `watch`) and
-`state.prune(sources)` when it loads a doc. `diagramOf(el)` defaults to the nearest `data-i`.
+`state.prune(sources)` when it loads a doc (it also records the diagram hashes that new ticks are
+stamped with). `diagramOf(el)` defaults to the nearest `data-i`.
 
 ## The library and its hosts
 

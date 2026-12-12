@@ -15,6 +15,7 @@ const MermaidActions = (() => {
  *   watch(root, fn)      call fn now and, once per burst, after DOM changes under root; returns disconnect
  *   toaster(el, ms)      a toast(msg) function that shows `msg` in `el` by toggling its `on` class
  *   toggleStore(storage, key, opts)  remembers `toggle` per doc and diagram: { read, set, clear, prune, apply }
+ *   diagramHash(source)  the fingerprint toggleStore and writeState use to tie state to one diagram
  *   writeState(markdown, state)  { text, changes }: the state written into the doc as `class` lines
  *
  * `fn` gets the URL's query as URLSearchParams, the node's element (or null) and
@@ -193,29 +194,45 @@ function toggleTargets(source) {
 
 const dict = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 
+/** A short fingerprint (FNV-1a, hex) of a Mermaid source; line endings do not count. */
+function diagramHash(source) {
+  let h = 0x811c9dc5;
+  for (const ch of String(source).replace(/\r\n/g, '\n')) {
+    h ^= ch.codePointAt(0);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
+}
+
 /**
  * Remembers what `toggle` did, so a reload keeps the ticks. `storage` is a Storage (localStorage);
  * `key` is a string or a function returning one, so a host that swaps docs in place keeps one store.
- * Stored as JSON { diagram: { nodeId: { className: on } } }, so the same node id in two diagrams of
- * one doc keeps two states. Off is stored too: it overrides a class the doc sets. Options:
+ * Stored as JSON { diagram: { src, nodes: { nodeId: { className: on } } } }: the same node id in two
+ * diagrams keeps two states, and `src` (diagramHash of the diagram's source when it was ticked) ties
+ * the state to that diagram, so it is dropped, not moved, when the doc's diagrams change or reorder.
+ * Off is stored too: it overrides a class the doc sets. Options:
  *   diagramOf(el)  the diagram a node is in; default: the nearest `data-i` (the viewer's index)
  *   onChange()     called after every write, e.g. to show or hide a Reset control
  */
 function toggleStore(storage, key, opts = {}) {
   const k = () => (typeof key === 'function' ? key() : key);
   const diagramOf = opts.diagramOf ?? (el => el?.closest?.('[data-i]')?.getAttribute('data-i') ?? '0');
-  const put = (s, d, id, cls, on) => {
-    ((s[d] ??= Object.create(null))[id] ??= Object.create(null))[cls] = on;
+  let hashes = [];                                // diagramHash of each diagram of the open doc, from prune()
+  const entry = (s, d, src) => (s[d] ??= { src, nodes: Object.create(null) });
+  const put = (s, d, src, id, cls, on) => {
+    (entry(s, d, src).nodes[id] ??= Object.create(null))[cls] = on;
   };
   // Only well-formed entries survive a read: unknown shapes, bad class names and non-booleans are dropped.
   const read = () => {
     let v;
     try { v = JSON.parse(storage.getItem(k()) ?? '{}'); } catch { v = null; }
     const s = Object.create(null);
-    for (const [d, nodes] of Object.entries(dict(v))) {
-      for (const [id, classes] of Object.entries(dict(nodes))) {
+    for (const [d, e] of Object.entries(dict(v))) {
+      const src = dict(e).src;
+      if (typeof src !== 'string') continue;
+      for (const [id, classes] of Object.entries(dict(dict(e).nodes))) {
         for (const [cls, on] of Object.entries(dict(classes))) {
-          if (CLASS_NAME.test(cls) && typeof on === 'boolean') put(s, d, id, cls, on);
+          if (CLASS_NAME.test(cls) && typeof on === 'boolean') put(s, d, src, id, cls, on);
         }
       }
     }
@@ -231,22 +248,28 @@ function toggleStore(storage, key, opts = {}) {
     read,
     diagramOf,
     has: () => Object.keys(read()).length > 0,
+    /** Records a tick, stamped with the hash prune() saw for that diagram ('' if none: never written back). */
     set(diagram, id, cls, on) {
       if (!CLASS_NAME.test(cls)) return;
-      const s = read();
-      put(s, String(diagram), id, cls, !!on);
+      const s = read(), d = String(diagram), src = hashes[d] ?? '';
+      if (s[d] && s[d].src !== src) delete s[d];  // ticks from an older version of this diagram
+      put(s, d, src, id, cls, !!on);
       write(s);
     },
     clear: () => write(Object.create(null)),
-    /** Drops what the doc no longer has: `sources[i]` is the Mermaid source of diagram i. */
+    /**
+     * Call when a doc opens: `sources[i]` is the Mermaid source of diagram i. Keeps only the state of
+     * diagrams whose source is unchanged, and of their nodes that still have a matching toggle.
+     */
     prune(sources) {
+      hashes = sources.map(diagramHash);
       const s = read(), kept = Object.create(null);
       for (const d of Object.keys(s)) {
-        if (typeof sources[d] !== 'string') continue;
+        if (typeof sources[d] !== 'string' || s[d].src !== hashes[d]) continue;
         const targets = toggleTargets(sources[d]);
-        for (const id of Object.keys(s[d])) {
+        for (const [id, classes] of Object.entries(s[d].nodes)) {
           const cls = targets[id];
-          if (cls && typeof s[d][id][cls] === 'boolean') put(kept, d, id, cls, s[d][id][cls]);
+          if (cls && typeof classes[cls] === 'boolean') put(kept, d, s[d].src, id, cls, classes[cls]);
         }
       }
       write(kept);
@@ -257,7 +280,7 @@ function toggleStore(storage, key, opts = {}) {
       for (const el of root.querySelectorAll('[data-id], [id]')) {
         const n = nodeIdOf(el);
         if (!n || n.el !== el) continue;
-        const classes = s[diagramOf(el)]?.[n.id];
+        const classes = s[diagramOf(el)]?.nodes[n.id];
         if (classes) for (const [cls, on] of Object.entries(classes)) el.classList.toggle(cls, on);
       }
     },
@@ -266,8 +289,8 @@ function toggleStore(storage, key, opts = {}) {
 
 /**
  * Writes a toggleStore's state into Markdown as Mermaid `class <node> <cls>` lines, so the doc itself
- * records it. `state[i]` goes to the i-th Mermaid block, and only to nodes with an
- * `action:toggle?class=…` click line there.
+ * records it. `state[i]` goes to the i-th Mermaid block only if its `src` is that block's diagramHash,
+ * and only to nodes with an `action:toggle?class=…` click line there.
  * On: a `class <node> <cls>` line goes just before the node's click line, unless one already names it.
  * Off: the node is removed from every `class …,<node>,… <cls>` line (the line goes when it empties).
  * Returns { text, changes: [{ diagram, op: '+' | '-', line }] }; `text === markdown` when nothing changes.
@@ -279,7 +302,9 @@ function writeState(markdown, state) {
   let diagram = -1;
   const text = src.replace(MERMAID_BLOCK, (full, body) => {
     diagram++;
-    const nodes = Object.hasOwn(state, diagram) ? dict(state[diagram]) : {};
+    const saved = Object.hasOwn(state, diagram) ? dict(state[diagram]) : {};
+    if (saved.src !== diagramHash(body)) return full;   // ticked on another diagram, or an older version of it
+    const nodes = dict(saved.nodes);
     const block = body.split(/\r?\n/);
     const before = changes.length;
     const targets = toggleTargets(body);
@@ -314,7 +339,7 @@ function writeState(markdown, state) {
   return { text, changes };
 }
 
-return { register, run, mount, parseClicks, nodeIdOf, decorate, watch, toaster, toggleStore, writeState };
+return { register, run, mount, parseClicks, nodeIdOf, decorate, watch, toaster, toggleStore, writeState, diagramHash };
 })();
 // VS Code host, preview webview side. Finds the diagram a click landed in, looks up the node's
 // action in the data element placed just before it, and runs it.

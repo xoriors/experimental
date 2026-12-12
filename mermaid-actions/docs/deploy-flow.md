@@ -1,5 +1,6 @@
 ---
 title: Deploy flow
+vars: { scope: xoriors-staging }
 ---
 
 # Deploy flow
@@ -18,18 +19,21 @@ flowchart LR
   build[Build on CI] --> test{Tests pass?}
   test -- yes --> deploy[Deploy to Vercel]
   test -- no --> fix[Fix]
-  deploy --> smoke[Smoke check]
+  deploy --> details[Deployment detail] --> smoke[Smoke check]
   smoke --> finish((Done))
+  finish --> runbook[Open runbook]
   smoke -. failed .-> rollback[Roll back]
   class fix,rollback warn
 
   click build href "https://github.com/xoriors/experimental/actions" "Open CI"
   click test href "#tests" "Jump to the Tests section"
-  click deploy href "action:copy?text=vercel%20deploy%20--prod%20--yes" "Copy the deploy command"
+  click deploy href "action:copy?text=vercel%20deploy%20--prod%20--scope%20%24%7Bscope%7D" "Copy the deploy command"
   click fix href "action:copy?text=git%20checkout%20-b%20fix%2Ftests" "Copy a branch command"
   click smoke href "action:toggle?class=checked" "Mark as done"
   click rollback href "action:show?id=rollback-steps" "Show the rollback steps"
-  click finish href "./runbook.md#after-a-release" "Open the runbook"
+  click finish href "action:highlight?path=build,test,deploy,smoke,finish" "Highlight the successful route"
+  click runbook href "./runbook.md#after-a-release" "Open the runbook"
+  click details href "action:diagram?f=./deploy-detail.md" "Open deployment details"
 ```
 
 | Node | Action | How it is written |
@@ -37,9 +41,11 @@ flowchart LR
 | Build on CI | open a page | `href "https://…"` |
 | Tests pass? | jump to a heading in this doc | `href "#tests"` |
 | Deploy, Fix | copy a command to the clipboard | `href "action:copy?text=…"` |
+| Finish | highlight a route through the diagram | `href "action:highlight?path=build,test,deploy,smoke,finish"` |
+| Deployment detail | drill down into a separate diagram | `href "action:diagram?f=./deploy-detail.md"` |
+| Open runbook | open another doc at a heading | `href "./runbook.md#after-a-release"` |
 | Smoke check | toggle a state class on the node | `href "action:toggle?class=checked"` |
 | Roll back | open a `<details>` block further down | `href "action:show?id=rollback-steps"` |
-| Done | open another doc at a heading | `href "./runbook.md#after-a-release"` |
 
 ## Tests
 

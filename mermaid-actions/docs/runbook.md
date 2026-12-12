@@ -17,6 +17,8 @@ flowchart TB
   click check href "https://weather-voodoo.vercel.app" "Open production"
   click logs href "action:copy?text=vercel%20logs%20weather-voodoo%20--prod" "Copy the logs command"
   click back href "./deploy-flow.md#rollback" "Back to the rollback section"
+
+  %% status check http?url=https%3A%2F%2Fweather-voodoo.vercel.app
 ```
 
 ## Before a release

@@ -30,6 +30,8 @@ flowchart LR
   click smoke href "action:toggle?class=checked" "Mark as done"
   click rollback href "action:show?id=rollback-steps" "Show the rollback steps"
   click finish href "./runbook.md#after-a-release" "Open the runbook"
+  %% status build github-run?repo=xoriors/rencfs&branch=main
+  %% TODO: once #87 lands, follow repo=xoriors/experimental&workflow=app-to-mcp.yml&branch=main
 ```
 
 | Node | Action | How it is written |

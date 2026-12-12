@@ -31,7 +31,7 @@ flowchart LR
 ```
 
 | Action | `href` | Done by |
-|---|---|---|
+| --- | --- | --- |
 | open a URL | `"https://…"` | the browser; Pele emits a real `<a rel="noopener">` |
 | jump to a heading in the same doc | `"#tests"` | the browser |
 | open another doc at a heading | `"./runbook.md#after-a-release"` | viewer rewrites it to `?f=…#…` |
@@ -66,7 +66,7 @@ passes it to `mount` as `clicks`; the Obsidian and VS Code hosts do this. `watch
 mark the nodes that have an action (`ma-action`) as the diagram renders.
 
 | Host | Folder | Install |
-|---|---|---|
+| --- | --- | --- |
 | Viewer | `viewer.html` | serve the folder, see above |
 | Obsidian plugin | `obsidian/` | copy `main.js`, `manifest.json`, `styles.css` into `<vault>/.obsidian/plugins/mermaid-actions/`, enable it |
 | VS Code Markdown preview | `vscode/` | `cd vscode && npx @vscode/vsce package`, then install the `.vsix`; needs the *Markdown Preview Mermaid Support* extension, which draws the diagrams |
@@ -82,10 +82,11 @@ not inside Obsidian or VS Code themselves. Obsidian: reading view only; Live Pre
 ## Where each part works
 
 | | GitHub | Obsidian (Pele) | Obsidian + plugin | VS Code preview | VS Code + extension | This viewer |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | diagram | yes | yes | yes | with a Mermaid extension | yes | yes |
 | `https://`, `#heading`, `./doc.md` links | stripped | yes | yes | depends on the Mermaid extension | depends on the Mermaid extension | yes |
 | `action:` links | stripped | blocked scheme, so the node is simply not a link | executed (reading view) | not run | executed | executed |
+| `%% status` live status | ignored | ignored | not yet | ignored | not yet | yes, polled |
 | `classDef` colours | yes | yes, fixed colours in every theme | same | yes | yes | yes, fixed colours in every theme |
 | classes styled from `theme.css` | no | no | `checked` only, from the plugin's `styles.css` | no | `checked` only, from `preview.css` | yes, follow light/dark |
 | kanban ticket links | no | yes | yes | no | no | yes |
@@ -111,18 +112,67 @@ Checked against Pele 1.10.0:
 
 ## Files
 
-```
+```text
 mermaid-actions.js   the library: register / mount / parseClicks / nodeIdOf / decorate, built-in actions
 viewer.html          Markdown → HTML (marked 16.1.2), each ```mermaid block → Pele 1.10.0, uses the library
 obsidian/            Obsidian plugin (main.src.js → generated main.js, manifest.json, styles.css)
 vscode/              VS Code Markdown preview extension (extension.src.js, media/preview.src.js, generated bundles)
 build-hosts.mjs      builds the host bundles from mermaid-actions.js; --check for CI
 test/core.test.mjs   unit tests for the library (node --test)
-mermaid-actions.css  styles for the classes the built-in actions use; a host sets `--ma-accent`
+mermaid-actions.css  styles for the classes the built-in actions and live status use; a host sets `--ma-accent`, `--ma-ok`, `--ma-fail`, `--ma-pending`, `--ma-muted`
 theme.css            --pele-* variables for light/dark, styles for the semantic classes, page styles
-docs/deploy-flow.md  every action type on one flowchart, plus a kanban with ticket links
+docs/deploy-flow.md  every action type on one flowchart, plus a kanban with ticket links, live status on the build node
 docs/runbook.md      a second doc, to show jumps between docs
 docs/viewer.png      screenshot of the viewer
 ```
 
 Both libraries load pinned from jsdelivr; the viewer has no build step and nothing to install (only the Obsidian and VS Code bundles are generated, see above).
+
+## Live status
+
+A node can follow the state of a system, so a runbook doubles as a dashboard. The node is declared
+with a `%% status` line in the Mermaid block. It is a Mermaid comment, so GitHub and Obsidian simply
+ignore it, and the node keeps its own `click` line.
+
+```mermaid
+flowchart LR
+  build[Build on CI] --> check[Check the production URL]
+  click build href "https://github.com/xoriors/experimental/actions" "Open CI"
+  %% status build github-run?repo=xoriors/rencfs&branch=main
+  %% status check http?url=https%3A%2F%2Fweather-voodoo.vercel.app
+```
+
+The node gets one of five classes:
+
+| Class | Means | Drawn as |
+| --- | --- | --- |
+| `status-ok` | the source reports success | solid, `--ma-ok` |
+| `status-fail` | the source reports a failure | solid, `--ma-fail` |
+| `status-pending` | before the first answer, or a run in progress | dashed, `--ma-pending` |
+| `status-none` | the source has nothing to report, such as a repo with no runs | solid, `--ma-muted` |
+| `status-unknown` | the last check failed (network, rate limit, bad parameter) | dotted, `--ma-muted` |
+
+`mermaid-actions.css` draws them; `theme.css` sets the colours for light and dark. The line style
+differs too, so the state does not depend on colour alone.
+
+| Source | Parameters | State |
+| --- | --- | --- |
+| `github-run` | `repo` (required), `branch`, `workflow` (file name, e.g. `ci.yml`) | latest run: queued or in progress → pending, success → ok, any other conclusion → fail; no runs → none |
+| `http` | `url` (`https://` only, URL-encoded) | reachable → ok, network error → fail |
+
+- **No secrets.** Docs never hold a token. `github-run` uses the unauthenticated GitHub API, which
+  works for public repos and allows 60 requests an hour per IP.
+- **Polling.** Every 120 s by default. Nodes with the same source and parameters share one request,
+  so two nodes on one repo cost one call. After an error the delay doubles, up to 15 minutes, and a
+  rate-limit reset or `retry-after` time is waited out. A hidden tab is not polled; a check that fell
+  due while it was hidden runs as soon as the tab is shown. Switching docs stops the polling of the
+  old one. The 60-an-hour budget is per IP, so it is shared with other tabs open on the viewer.
+- **`http` only sees reachability**, and that is the intended scope for now. Without CORS headers
+  on the target, the browser hides the response, so a site that answers `500` still shows as ok. A
+  `json` source for CORS-enabled health endpoints, with an `expect` parameter, can come later.
+- **Docs are trusted.** The viewer requests whatever a doc declares: `http` pings any `https` URL
+  named in it, and `github-run` any public repo. Open only docs you trust, as with any runbook.
+
+To add a source, call `registerSource(name, fn)` from `mermaid-actions.js`. `fn(params, { fetch, signal })`
+returns `'ok'`, `'fail'`, `'pending'` or `'none'` (`null` counts as `'none'`), and throws on errors so
+the poller shows `unknown` and backs off.

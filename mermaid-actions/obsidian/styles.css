@@ -4,6 +4,11 @@
 .pele a:hover rect, .pele a:hover polygon, .pele a:hover circle { stroke: var(--ma-accent); stroke-width: 2.5px; }
 .checked rect, .checked polygon, .checked circle { stroke: var(--ma-accent); stroke-width: 3px; }
 .checked .pele-label, .checked .nodeLabel { text-decoration: line-through; opacity: .6; }
+.status-ok rect, .status-ok polygon, .status-ok circle { stroke: var(--ma-ok, #66800b); stroke-width: 3px; }
+.status-fail rect, .status-fail polygon, .status-fail circle { stroke: var(--ma-fail, #af3029); stroke-width: 3px; }
+.status-pending rect, .status-pending polygon, .status-pending circle { stroke: var(--ma-pending, #ad8301); stroke-width: 3px; stroke-dasharray: 5 3; }
+.status-none rect, .status-none polygon, .status-none circle { stroke: var(--ma-muted, #6f6e69); stroke-width: 3px; }
+.status-unknown rect, .status-unknown polygon, .status-unknown circle { stroke: var(--ma-muted, #6f6e69); stroke-width: 3px; stroke-dasharray: 1 5; stroke-linecap: round; }
 details.flash { outline-color: var(--ma-accent); }
 body { --ma-accent: var(--interactive-accent); }
 details.flash { outline: 2px solid var(--ma-accent); }

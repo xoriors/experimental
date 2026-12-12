@@ -25,7 +25,7 @@
 <script type="module">
 import { marked } from 'https://cdn.jsdelivr.net/npm/marked@16.1.2/lib/marked.esm.js';
 import { mount } from 'https://cdn.jsdelivr.net/npm/pele@1.10.0/+esm';
-import { mount as mountActions, toaster } from './mermaid-actions.js';
+import { mount as mountActions, toaster, parseStatus, pollStatus } from './mermaid-actions.js';
 
 // `action` is the one non-standard scheme. Pele keeps only the schemes listed here.
 const PELE = { linkSchemes: ['http', 'https', 'mailto', 'tel', 'action'], zoom: 'auto' };
@@ -33,6 +33,7 @@ const doc = document.getElementById('doc');
 const base = new URL('.', document.baseURI);   // the folder that holds viewer.html
 let current = '';                               // path of the open doc, relative to that folder
 const mounted = [];
+const pollers = [];
 
 // [theme-select] auto follows the OS, light/dark force it. Stored per browser only.
 const sel = document.getElementById('theme');
@@ -76,9 +77,14 @@ async function show(file, hash = '') {
   const sources = [];
   md = md.replace(/```mermaid\r?\n([\s\S]*?)```/g, (_, src) => `\n<div class="diagram" data-i="${sources.push(src) - 1}"></div>\n`);
   for (const m of mounted.splice(0)) m.destroy();
+  for (const p of pollers.splice(0)) p.stop();
   doc.innerHTML = marked.parse(md);
   for (const h of doc.querySelectorAll('h1,h2,h3,h4,h5,h6')) if (!h.id) h.id = slug(h.textContent);
-  for (const el of doc.querySelectorAll('.diagram')) mounted.push(mount(el, sources[el.dataset.i], PELE));
+  for (const el of doc.querySelectorAll('.diagram')) {
+    mounted.push(mount(el, sources[el.dataset.i], PELE));
+    const decls = parseStatus(sources[el.dataset.i]);
+    if (Object.keys(decls).length) pollers.push(pollStatus(el, decls, { toast }));
+  }
   current = file;
   for (const a of document.querySelectorAll('nav a')) {
     if (a.dataset.doc === file) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');

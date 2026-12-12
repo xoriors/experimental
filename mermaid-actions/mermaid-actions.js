@@ -11,7 +11,7 @@
  *   decorate(root, clicks, cls)  add `cls` to the nodes that have an action
  *   watch(root, fn)      call fn now and, once per burst, after DOM changes under root; returns disconnect
  *   toaster(el, ms)      a toast(msg) function that shows `msg` in `el` by toggling its `on` class
- *   toggleStore(storage, key)  remembers `toggle` per doc: { read, set, clear, apply(root) }
+ *   toggleStore(storage, key, opts)  remembers `toggle` per doc and diagram: { read, set, clear, prune, apply }
  *   writeState(markdown, state)  { text, changes }: the state written into the doc as `class` lines
  *
  * `fn` gets the URL's query as URLSearchParams, the node's element (or null) and
@@ -42,7 +42,7 @@ register('toggle', (p, node, ctx) => {
   if (!node || !cls) return;
   const on = node.classList.toggle(cls);
   const id = nodeIdOf(node)?.id;
-  if (id !== undefined) ctx.state?.set(id, cls, on);
+  if (id !== undefined) ctx.state?.set(ctx.state.diagramOf(node), id, cls, on);
 });
 
 register('show', (p, node, ctx) => {
@@ -170,95 +170,145 @@ function toaster(el, ms = 4000) {
   };
 }
 
+const CLASS_NAME = /^[\w-]+$/;
+// viewer.html splits a doc into diagrams with this same pattern, so block i here is data-i="i" there.
+const MERMAID_BLOCK = /```mermaid\r?\n([\s\S]*?)```/g;
+const CLASS_LINE = /^(\s*)class\s+(\S+)\s+([\w-]+)\s*;?\s*$/;
+
+/** { nodeId: className } for the `action:toggle?class=…` click lines of one Mermaid source. */
+function toggleTargets(source) {
+  const out = Object.create(null);
+  const clicks = parseClicks(source);
+  for (const id of Object.keys(clicks)) {
+    let u;
+    try { u = new URL(clicks[id].href); } catch { continue; }
+    const cls = u.pathname === 'toggle' ? u.searchParams.get('class') : null;
+    if (cls && CLASS_NAME.test(cls)) out[id] = cls;
+  }
+  return out;
+}
+
+const dict = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+
 /**
  * Remembers what `toggle` did, so a reload keeps the ticks. `storage` is a Storage (localStorage);
  * `key` is a string or a function returning one, so a host that swaps docs in place keeps one store.
- * Stored as JSON { nodeId: { className: on } }. Off is stored too: it overrides a class the doc sets.
+ * Stored as JSON { diagram: { nodeId: { className: on } } }, so the same node id in two diagrams of
+ * one doc keeps two states. Off is stored too: it overrides a class the doc sets. Options:
+ *   diagramOf(el)  the diagram a node is in; default: the nearest `data-i` (the viewer's index)
+ *   onChange()     called after every write, e.g. to show or hide a Reset control
  */
-function toggleStore(storage, key) {
+function toggleStore(storage, key, opts = {}) {
   const k = () => (typeof key === 'function' ? key() : key);
+  const diagramOf = opts.diagramOf ?? (el => el?.closest?.('[data-i]')?.getAttribute('data-i') ?? '0');
+  const put = (s, d, id, cls, on) => {
+    ((s[d] ??= Object.create(null))[id] ??= Object.create(null))[cls] = on;
+  };
+  // Only well-formed entries survive a read: unknown shapes, bad class names and non-booleans are dropped.
   const read = () => {
     let v;
     try { v = JSON.parse(storage.getItem(k()) ?? '{}'); } catch { v = null; }
-    return Object.assign(Object.create(null), v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+    const s = Object.create(null);
+    for (const [d, nodes] of Object.entries(dict(v))) {
+      for (const [id, classes] of Object.entries(dict(nodes))) {
+        for (const [cls, on] of Object.entries(dict(classes))) {
+          if (CLASS_NAME.test(cls) && typeof on === 'boolean') put(s, d, id, cls, on);
+        }
+      }
+    }
+    return s;
   };
-  const classes = v => (v && typeof v === 'object' ? Object.entries(v) : []).filter(([c]) => /^[\w-]+$/.test(c));
+  const write = s => {
+    try {
+      if (Object.keys(s).length) storage.setItem(k(), JSON.stringify(s)); else storage.removeItem(k());
+    } catch {}
+    opts.onChange?.();
+  };
   return {
     read,
-    set(id, cls, on) {
+    diagramOf,
+    has: () => Object.keys(read()).length > 0,
+    set(diagram, id, cls, on) {
+      if (!CLASS_NAME.test(cls)) return;
       const s = read();
-      s[id] = Object.assign(Object.create(null), Object.fromEntries(classes(s[id])), { [cls]: !!on });
-      try { storage.setItem(k(), JSON.stringify(s)); } catch {}
+      put(s, String(diagram), id, cls, !!on);
+      write(s);
     },
-    clear() {
-      try { storage.removeItem(k()); } catch {}
+    clear: () => write(Object.create(null)),
+    /** Drops what the doc no longer has: `sources[i]` is the Mermaid source of diagram i. */
+    prune(sources) {
+      const s = read(), kept = Object.create(null);
+      for (const d of Object.keys(s)) {
+        if (typeof sources[d] !== 'string') continue;
+        const targets = toggleTargets(sources[d]);
+        for (const id of Object.keys(s[d])) {
+          const cls = targets[id];
+          if (cls && typeof s[d][id][cls] === 'boolean') put(kept, d, id, cls, s[d][id][cls]);
+        }
+      }
+      write(kept);
     },
     // Re-applies the stored classes; safe to call on every render (pair it with watch()).
     apply(root) {
       const s = read();
       for (const el of root.querySelectorAll('[data-id], [id]')) {
         const n = nodeIdOf(el);
-        if (!n || n.el !== el || !Object.hasOwn(s, n.id)) continue;
-        for (const [cls, on] of classes(s[n.id])) el.classList.toggle(cls, !!on);
+        if (!n || n.el !== el) continue;
+        const classes = s[diagramOf(el)]?.[n.id];
+        if (classes) for (const [cls, on] of Object.entries(classes)) el.classList.toggle(cls, on);
       }
     },
   };
 }
 
-const FENCE_OPEN = /^\s*(`{3,}|~{3,})\s*mermaid\b/;
-const CLASS_LINE = /^(\s*)class\s+(\S+)\s+([\w-]+)\s*;?\s*$/;
-
 /**
  * Writes a toggleStore's state into Markdown as Mermaid `class <node> <cls>` lines, so the doc itself
- * records it. Only nodes with an `action:toggle?class=…` click line in the same diagram are touched.
+ * records it. `state[i]` goes to the i-th Mermaid block, and only to nodes with an
+ * `action:toggle?class=…` click line there.
  * On: a `class <node> <cls>` line goes just before the node's click line, unless one already names it.
  * Off: the node is removed from every `class …,<node>,… <cls>` line (the line goes when it empties).
- * Returns { text, changes: [{ op: '+' | '-', line }] }; `text === markdown` when nothing changes.
+ * Returns { text, changes: [{ diagram, op: '+' | '-', line }] }; `text === markdown` when nothing changes.
  */
 function writeState(markdown, state) {
   const src = String(markdown);
   const eol = src.includes('\r\n') ? '\r\n' : '\n';
-  const lines = src.split(/\r?\n/);
   const changes = [];
-  for (let i = 0; i < lines.length; i++) {
-    const open = FENCE_OPEN.exec(lines[i]);
-    if (!open) continue;
-    const close = new RegExp(`^\\s*${open[1][0]}{${open[1].length},}\\s*$`);
-    let end = i + 1;
-    while (end < lines.length && !close.test(lines[end])) end++;
-    const block = lines.slice(i + 1, end);
-    const clicks = parseClicks(block.join('\n'));
-    for (const id of Object.keys(clicks)) {
-      let u;
-      try { u = new URL(clicks[id].href); } catch { continue; }
-      const cls = u.pathname === 'toggle' && u.searchParams.get('class');
-      const on = cls && Object.hasOwn(state, id) && state[id] && typeof state[id] === 'object' ? state[id][cls] : undefined;
-      if (typeof on !== 'boolean' || !/^[\w-]+$/.test(cls)) continue;
+  let diagram = -1;
+  const text = src.replace(MERMAID_BLOCK, (full, body) => {
+    diagram++;
+    const nodes = Object.hasOwn(state, diagram) ? dict(state[diagram]) : {};
+    const block = body.split(/\r?\n/);
+    const before = changes.length;
+    const targets = toggleTargets(body);
+    for (const id of Object.keys(targets)) {
+      const cls = targets[id];
+      const on = Object.hasOwn(nodes, id) ? dict(nodes[id])[cls] : undefined;
+      if (typeof on !== 'boolean') continue;
       const names = l => { const m = CLASS_LINE.exec(l); return m && m[3] === cls ? m[2].split(',') : null; };
       if (on) {
         if (block.some(l => names(l)?.includes(id))) continue;
         const at = block.findIndex(l => CLICK.exec(l)?.[1] === id);
         const line = `${/^\s*/.exec(block[at])[0]}class ${id} ${cls}`;
         block.splice(at, 0, line);
-        changes.push({ op: '+', line: line.trim() });
+        changes.push({ diagram, op: '+', line: line.trim() });
       } else {
         for (let j = block.length - 1; j >= 0; j--) {
           const ids = names(block[j]);
           if (!ids?.includes(id)) continue;
           const m = CLASS_LINE.exec(block[j]);
           const rest = ids.filter(x => x !== id);
-          changes.push({ op: '-', line: block[j].trim() });
+          changes.push({ diagram, op: '-', line: block[j].trim() });
           if (rest.length) {
             block[j] = `${m[1]}class ${rest.join(',')} ${cls}`;
-            changes.push({ op: '+', line: block[j].trim() });
+            changes.push({ diagram, op: '+', line: block[j].trim() });
           } else block.splice(j, 1);
         }
       }
     }
-    lines.splice(i + 1, end - i - 1, ...block);
-    i += block.length + 1;
-  }
-  return { text: changes.length ? lines.join(eol) : src, changes };
+    if (changes.length === before) return full;
+    return full.slice(0, full.length - body.length - 3) + block.join(eol) + '```';
+  });
+  return { text, changes };
 }
 
 export { register, run, mount, parseClicks, nodeIdOf, decorate, watch, toaster, toggleStore, writeState };

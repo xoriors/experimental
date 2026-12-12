@@ -48,20 +48,24 @@ stays inside the diagram text. To add one, call `register(name, fn)` from `merma
 
 ### Toggled state
 
-The viewer keeps what `toggle` did in `localStorage`, keyed by the doc path and the node's
-`data-id`, and puts it back after each render, so a reload keeps the ticks. An untick is kept too,
-so it overrides a `class smoke checked` line in the doc. **Reset** in the header forgets the state of
-the open doc.
+The viewer keeps what `toggle` did in `localStorage` under `mermaid-actions:v1:<doc path>`, per
+diagram (its index in the doc, `data-i`) and node `data-id`, and puts it back after each render, so a
+reload keeps the ticks. The same node id in two diagrams keeps two states. An untick is kept too, so it
+overrides a `class smoke checked` line in the doc. Opening a doc drops the state of diagrams and nodes
+it no longer has, so the storage does not grow. **Reset** in the header forgets the state of the open
+doc; it and **Save to doc** show only while there is state to act on.
 
 **Save to doc** writes the state into the Markdown, so a runbook run can be committed: it previews
 the `class <node> checked` lines it adds or removes, then writes the file through the File System
 Access API (Chromium; you pick the `.md` once per doc and session) or copies the updated Markdown
 (other browsers). It refuses a file with another name or one that changed since the viewer loaded it,
-and clears the browser's copy once written. Only nodes with an `action:toggle` click line are touched;
-`writeState(markdown, state)` in the library does the rewrite, so other hosts can reuse it.
+and clears the browser's copy once written. Each diagram gets only its own state, and only nodes with an
+`action:toggle` click line in it are touched; `writeState(markdown, state)` in the library does the
+rewrite, so other hosts can reuse it.
 
-A host opts in by passing `state: toggleStore(localStorage, key)` to `mount` and calling
-`state.apply(root)` after the diagram renders (for example from `watch`).
+A host opts in by passing `state: toggleStore(localStorage, key, { diagramOf, onChange })` to `mount`
+and calling `state.apply(root)` after the diagram renders (for example from `watch`) and
+`state.prune(sources)` when it loads a doc. `diagramOf(el)` defaults to the nearest `data-i`.
 
 ## The library and its hosts
 

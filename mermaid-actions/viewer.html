@@ -18,8 +18,8 @@
     <select id="theme"><option value="auto">auto</option><option value="light">light</option><option value="dark">dark</option></select>
   </label>
   <!-- /theme-select -->
-  <button type="button" id="reset" title="Forget the ticks saved for this doc in this browser">Reset</button>
-  <button type="button" id="save" title="Write the ticks into the doc as class lines">Save to doc</button>
+  <button type="button" id="reset" hidden title="Forget the ticks saved for this doc in this browser">Reset</button>
+  <button type="button" id="save" hidden title="Write the ticks into the doc as class lines">Save to doc</button>
   <span id="toast" role="status" aria-live="polite"></span>
 </header>
 <main id="doc"></main>
@@ -95,6 +95,7 @@ async function show(file, hash = '') {
   for (const h of doc.querySelectorAll('h1,h2,h3,h4,h5,h6')) if (!h.id) h.id = slug(h.textContent);
   for (const el of doc.querySelectorAll('.diagram')) mounted.push(mount(el, sources[el.dataset.i], PELE));
   current = file;
+  state?.prune(sources);                        // forget nodes and diagrams this doc no longer has
   for (const a of document.querySelectorAll('nav a')) {
     if (a.dataset.doc === file) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
@@ -110,13 +111,16 @@ const jump = hash => {
 
 const toast = toaster(document.getElementById('toast'));
 
-// Toggled state survives a reload: kept in localStorage per doc path and node data-id, and re-applied
-// whenever Pele (re)renders a diagram. Reset forgets it for the open doc and renders the doc afresh.
+// Toggled state survives a reload: kept in localStorage per doc path, diagram (data-i) and node
+// data-id, and re-applied whenever Pele (re)renders a diagram. The key is versioned, so a later change
+// of shape can start afresh. Reset and Save show only while the open doc has saved state; Reset
+// forgets it and renders the doc afresh.
 let storage = null;
 try { storage = localStorage; } catch {}                // blocked storage: toggles stay DOM-only
-const state = storage && toggleStore(storage, () => `mermaid-actions:${current}`);
 const reset = document.getElementById('reset');
 const save = document.getElementById('save');
+const syncButtons = () => { reset.hidden = save.hidden = !(current && state.has()); };
+const state = storage && toggleStore(storage, () => `mermaid-actions:v1:${current}`, { onChange: syncButtons });
 if (state) {
   watch(doc, () => { if (current) state.apply(doc); });
   reset.onclick = async () => {
@@ -126,7 +130,7 @@ if (state) {
     window.scrollTo(0, y);
     toast(`Cleared the saved state of ${current}`);
   };
-} else reset.hidden = save.hidden = true;
+}
 
 // Save writes the state into the doc as `class <node> checked` lines (writeState), after a preview.
 // "Write to file…" uses the File System Access API (Chromium): the user picks the .md once per doc and
@@ -145,12 +149,13 @@ save.onclick = () => {
   const { text, changes } = writeState(source, state.read());
   if (!changes.length) return toast('Nothing to write: the doc already matches the saved ticks');
   pending = { file: current, from: source, text, count: changes.length };
+  const several = new Set(changes.map(c => c.diagram)).size > 1;
   document.getElementById('save-file').textContent = current;
   const pre = document.getElementById('save-changes');
   pre.replaceChildren(...changes.map(c => {
     const line = document.createElement('span');
     line.className = c.op === '+' ? 'add' : 'del';
-    line.textContent = `${c.op} ${c.line}\n`;
+    line.textContent = `${c.op} ${c.line}${several ? `   (diagram ${c.diagram + 1})` : ''}\n`;
     return line;
   }));
   dlg.showModal();

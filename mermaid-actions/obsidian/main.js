@@ -23,6 +23,7 @@ const MermaidActions = (() => {
 
 const registry = new Map();
 const stepProgress = new WeakMap();
+const trustedViewerClicks = new WeakSet();
 
 function register(name, fn) {
   if (!/^[a-z][\w-]*$/i.test(name)) throw new TypeError(`Invalid action name: ${name}`);
@@ -33,8 +34,17 @@ function register(name, fn) {
 // The built-in actions are registered like any other, so a host can replace them.
 register('copy', (p, node, ctx) => {
   const text = interpolate(p.get('text') ?? '', ctx.vars);
-  Promise.resolve()
-    .then(() => navigator.clipboard.writeText(text))
+  if (!ctx.isViewer || !trustedViewerClicks.has(ctx)) {
+    throw new Error('Copy actions require a direct click in the viewer');
+  }
+  let write;
+  try {
+    write = navigator.clipboard.writeText(text);
+  } catch {
+    ctx.toast(`Clipboard blocked here, the text is: ${text}`);
+    return;
+  }
+  Promise.resolve(write)
     .then(() => ctx.toast(`Copied: ${text}`), () => ctx.toast(`Clipboard blocked here, the text is: ${text}`));
 });
 
@@ -74,16 +84,25 @@ function parseFrontmatter(source) {
   return { ...top, ...vars };
 }
 
+function isVscodeFileLink(href) {
+  try {
+    const url = new URL(href);
+    return url.protocol === 'vscode:' && url.hostname === 'file' &&
+      !url.username && !url.password && !url.port && url.pathname.length > 1;
+  } catch { return false; }
+}
+
 register('diagram', (p, node, ctx) => {
   const file = p.get('f') ?? p.get('file');
   if (!file) throw new Error('Missing diagram file (use ?f=...)');
   if (!ctx.onDiagram) throw new Error('This host cannot open another diagram');
-  ctx.onDiagram(file, p.get('hash') ?? '', node);
+  ctx.onDiagram(file, p.get('hash') ?? '', node ?? ctx.clickTarget ?? null);
 });
 
 register('highlight', (p, node, ctx) => {
   const ids = (p.get('path') ?? '').split(',').map(s => s.trim()).filter(Boolean);
   if (!ids.length) throw new Error('Missing path (use ?path=a,b,c)');
+  if (!node) return ctx.toast('Highlight actions must be clicked on a diagram node');
   const diagram = actionDiagram(node, ctx);
   if (!diagram?.querySelectorAll) return;
   const labels = new Map();
@@ -101,7 +120,7 @@ register('step', (p, node, ctx) => {
   const ids = (p.get('path') ?? '').split(',').map(s => s.trim()).filter(Boolean);
   if (!ids.length) throw new Error('Missing step path (use ?path=a,b,c)');
   const key = ids.join(',');
-  const diagram = actionDiagram(node, ctx);
+  const diagram = actionDiagram(node ?? ctx.clickTarget, ctx);
   const progress = stepProgress.get(diagram) ?? new Map();
   const current = progress.get(key) ?? -1;
   const next = (current + 1) % ids.length;
@@ -139,7 +158,7 @@ function showActionStatus(diagram, ctx, labels) {
   bar.append(path);
 
   const vars = ctx.vars ?? {};
-  const env = vars.env ?? (typeof vars.scope === 'string' ? vars.scope.split('-').at(-1) : undefined);
+  const env = vars.env;
   if (env) {
     const badge = doc.createElement('span');
     badge.className = 'ma-action-status-env';
@@ -202,6 +221,7 @@ function run(href, node, ctx) {
  *                           Without it the href of the enclosing <a> is used.
  *   onLink(href, a, event)  called for every other click that has an href (nav, #heading, ./doc.md)
  *   capture                 listen in the capture phase, to run before the host's own handlers
+ *   viewer                  allow copy actions only when backed by a trusted viewer click
  */
 function mount(root, opts = {}) {
   const ctx = {
@@ -210,6 +230,7 @@ function mount(root, opts = {}) {
     toast: opts.toast ?? (msg => console.info('[mermaid-actions]', msg)),
     vars: opts.vars ?? {},
     onDiagram: opts.onDiagram,
+    isViewer: opts.viewer === true,
   };
   const onClick = e => {
     if (!(e.target instanceof Element)) return;
@@ -223,7 +244,15 @@ function mount(root, opts = {}) {
     if (href.startsWith('action:')) {
       e.preventDefault();
       e.stopPropagation();
-      run(href, nodeIdOf(e.target)?.el ?? e.target, ctx);
+      const isTrustedViewerClick = opts.viewer === true && e.isTrusted && e.button === 0;
+      ctx.clickTarget = e.target;
+      if (isTrustedViewerClick) trustedViewerClicks.add(ctx);
+      try {
+        run(href, nodeIdOf(e.target)?.el ?? null, ctx);
+      } finally {
+        if (isTrustedViewerClick) trustedViewerClicks.delete(ctx);
+        delete ctx.clickTarget;
+      }
     } else {
       opts.onLink?.(href, a, e);
     }
@@ -295,7 +324,7 @@ function toaster(el, ms = 4000) {
   };
 }
 
-return { register, run, mount, parseClicks, nodeIdOf, decorate, watch, toaster, interpolate, parseFrontmatter };
+return { register, run, mount, parseClicks, nodeIdOf, decorate, watch, toaster, interpolate, parseFrontmatter, isVscodeFileLink };
 })();
 // Obsidian host. Pele drops `action:` links, so the nodes are not links in the rendered diagram.
 // Instead we read the `click` lines from the note's own Markdown source and run the action when the

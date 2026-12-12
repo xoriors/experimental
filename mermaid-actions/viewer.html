@@ -26,7 +26,7 @@
 <script type="module">
 import { marked } from 'https://cdn.jsdelivr.net/npm/marked@16.1.2/lib/marked.esm.js';
 import { mount } from 'https://cdn.jsdelivr.net/npm/pele@1.10.0/+esm';
-import { mount as mountActions, toaster, parseFrontmatter } from './mermaid-actions.js';
+import { mount as mountActions, toaster, parseFrontmatter, isVscodeFileLink } from './mermaid-actions.js';
 
 // `action` is the one non-standard scheme. Pele keeps only the schemes listed here.
 const PELE = { linkSchemes: ['http', 'https', 'mailto', 'tel', 'action', 'vscode'], zoom: 'auto' };
@@ -140,6 +140,7 @@ const toast = toaster(document.getElementById('toast'));
 // from './mermaid-actions.js', then use it as `click node href "action:name?key=value"`.
 // This page only handles what is specific to a viewer: header nav, #heading jumps, ./doc.md links.
 mountActions(document, {
+  viewer: true,
   toast,
   vars: frontmatter,
   onDiagram(file, hash, node) {
@@ -151,9 +152,19 @@ mountActions(document, {
     show(next, hash ? (hash.startsWith('#') ? hash : `#${hash}`) : '', { from, label, file });
   },
   onLink(href, a, e) {
+    if (/^vscode:/i.test(href)) {
+      if (!isVscodeFileLink(href)) {
+        e.preventDefault();
+        e.stopPropagation();
+        toast('Only vscode://file/... links are allowed');
+      }
+      return;
+    }
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;   // let the browser open new tabs
     if (a?.dataset.doc) {                                          // header nav
-      e.preventDefault(); show(a.dataset.doc);
+      e.preventDefault();
+      drilldownStack = [];
+      show(a.dataset.doc);
     } else if (href.startsWith('#')) {                             // heading in this doc
       e.preventDefault(); jump(href);
     } else if (/\.md(#|$)/.test(href) && !/^[a-z]+:/i.test(href)) { // another doc: stay in the viewer

@@ -47,13 +47,25 @@ flowchart LR
 | mark meaning or state | `class fix,rollback warn` + `classDef`, or `A@{ shape: … }` | Mermaid and CSS |
 
 `action:` links stay inside the diagram text. In the viewer, `copy` replaces `${name}` placeholders
-from a `vars` frontmatter map, such as `vars: { scope: xoriors-staging }`. `diagram` accepts a
-relative Markdown file in the same `docs/` folder and an optional `hash` heading; the viewer shows a
-breadcrumb and a back button. `highlight` dims other nodes and shows the selected route, an optional
-environment badge, and a clear button. `step` advances through the listed ids and wraps to the first
-item after the last, for stepping through state or sequence flows. Hosts can customize routing
-through `onDiagram` and provide template values through `vars`. To add an action, call
-`register(name, fn)` from `mermaid-actions.js`;
+from that document's own frontmatter. The parser supports simple scalar top-level fields plus an
+optional `vars` map, either inline or indented; entries in `vars` override same-named top-level
+fields. This is a small YAML subset, not a general YAML parser. For example:
+
+```yaml
+env: production
+vars:
+  project: weather-voodoo
+  scope: xoriors-production
+```
+
+Copy actions require a trusted user click in the viewer. Frontmatter is read only from the same-origin
+`docs/*.md` file currently open; query parameters are never used as template values. The viewer only
+opens `vscode://file/...` links. `diagram` accepts a relative Markdown file in the same `docs/` folder
+and an optional `hash` heading; the viewer shows a breadcrumb and a back button. `highlight` dims
+other nodes and shows the selected route, an explicit `env` badge when provided, and a clear button.
+`step` advances through the listed ids and wraps to the first item after the last. Hosts can
+customize routing through `onDiagram` and provide template values through `vars`. To add an action,
+call `register(name, fn)` from `mermaid-actions.js`;
 `fn(params, node, ctx)` receives the query parameters (`URLSearchParams`), the node's
 `<g data-id>` element and `ctx = { root, doc, toast }`.
 

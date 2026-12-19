@@ -1,0 +1,15 @@
+-- FALSE: a comparison that skips the length check still decides equality.
+--
+-- `fold_diff` stops at the shorter list, so without that check a prefix of the tag would pass:
+-- the empty list "equals" everything. The lemma `fold_diff_zero` asks for equal lengths, and
+-- nothing here can supply them.
+-- expect: TacticRefused: the goal fails, at
+
+from Prim.Native.Nat use ℕ
+from Rattle.ciphers.specs.Compare use fold_diff
+from Rattle.ciphers.specs.Lemmas.Compare use fold_diff_zero
+from std.List use List
+from std.Path use ◌≡◌
+
+pub prefix_is_enough : (a b : List ℕ) → fold_diff 0 a b ≡ 0 → a ≡ b
+prefix_is_enough a b h = (fold_diff_zero 0 a b omega h).1

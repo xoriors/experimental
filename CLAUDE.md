@@ -44,6 +44,15 @@ LLM-assisted git merge-conflict resolution driven by semantic intent (commit mes
 
 Single-file, dependency-free canvas simulator (`ice-cube-simulator/index.html`) of why ice floats and how it melts: draggable buoyancy tank (91.7 % / 8.3 % split), hexagonal-lattice vs liquid molecular views tied to the melt animation, exact densities (ice Ih 0.9167 vs water 0.9998 g/cm³ at 0 °C). Open the file directly — no build step. The physics constants are load-bearing and documented in its README; keep them exact if you touch it.
 
+### formal-verification/rattle — specs proved, code-level proofs pending
+
+Symmetric-encryption primitives in [Rattle](https://github.com/anthropics/rattle) (Rust-like code whose contracts are proved in the AnTT proof assistant): XTEA, XOR stream ciphers including XTEA in counter mode, 32-bit rotations and a tag comparison. Its README has the status table, which is the first thing to read.
+
+- `ciphers/specs/` and `ciphers/lemmas/` (AnTT) are machine-checked: `RATTLE_REPO=/path/to/rattle formal-verification/rattle/check.sh` needs only the `antt` binary (`cargo build --release -p antt` in Rattle's `antt/`, about 20 minutes), takes seconds, and also requires every file of `mutants/` to be refused. Run it after any edit to an `.antt` file.
+- `ciphers/src/*.rt` and `demo/src/main.rt` are Rattle. Their contracts cite the specs by name (`specs.xtea.encrypt`), so renaming a spec means editing the clause too. Checking that the code meets its contracts needs the full Rattle compiler, which has no prebuilt binary and takes 4 to 6 hours to bootstrap on 12 cores with 32 GiB. Until `ciphers/proofs/` and `demo/proofs/` exist, treat those contracts as stated, not proved, and say so.
+- AnTT is not Lean or Agda, and Rattle is not Rust. Read `skills/antt/SKILL.md` and `skills/rattle/SKILL.md` in Rattle's repository before writing either.
+- The XTEA constants in `specs/Xtea.antt` and `src/xtea.rt`, and the six test vectors in `lemmas/Xtea.antt`, are the published ones. Keep them exact.
+
 ### screen-narrator-d1 — working prototype
 
 Tests Liquid AI's d1-ultra decision model as the "should I announce this?" gate of a screen narrator for blind users. TypeScript on Node 22 with pnpm. The README has the design, the quick start and the first results.

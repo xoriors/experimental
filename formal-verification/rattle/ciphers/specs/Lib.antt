@@ -1,0 +1,16 @@
+-- What the contracts in `src/` mean. A clause writes `specs.words.rotl32`, `specs.stream.xor_with`,
+-- `specs.xtea.encrypt` and `specs.compare.same`.
+--
+-- Nothing here is trusted because it compiles: these files are the *definitions* that the code is proved
+-- against, so they are the part to read. The theorems about them live under `Lemmas` (the `lemmas/` folder).
+
+pub mod Words
+pub mod Stream
+pub mod Xtea
+pub mod Compare
+pub mod Lemmas
+
+pub use Rattle.ciphers.specs.Words as words
+pub use Rattle.ciphers.specs.Stream as stream
+pub use Rattle.ciphers.specs.Xtea as xtea
+pub use Rattle.ciphers.specs.Compare as compare

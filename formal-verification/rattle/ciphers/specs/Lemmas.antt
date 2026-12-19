@@ -1,0 +1,6 @@
+-- Theorems about the specifications. Other crates import them as `Rattle.ciphers.specs.Lemmas.NAME`.
+
+pub mod Words
+pub mod Stream
+pub mod Xtea
+pub mod Compare

@@ -1,0 +1,27 @@
+//! Comparing secrets.
+
+/// Whether `a` and `b` are the same bytes.
+///
+/// A plain `a == b` may return at the first byte that differs, so its running time tells an
+/// attacker how long a prefix of a forged tag was right. This loop looks at every byte and
+/// decides once, at the end.
+///
+/// The second clause is the one to read: the answer is `true` exactly when the slices are equal.
+/// Rattle can't state that the running time is independent of the bytes, so that part of the
+/// design is not proved. The lengths are compared first, and are not treated as secret.
+pub fn ct_eq(a: &[u8], b: &[u8]) -> bool
+    ensures computes { result ≡ specs.compare.same a.now b.now }
+    ensures decides { (result ≡ true) ↔ (a.now ≡ b.now) }
+{
+    let len = a.len();
+    if len != b.len() {
+        return false;
+    }
+    let mut diff: u8 = 0;
+    let mut i = 0;
+    while i < len {
+        diff |= a[i] ^ b[i];
+        i += 1;
+    }
+    diff == 0
+}

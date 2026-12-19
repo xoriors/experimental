@@ -1,0 +1,43 @@
+-- What is proved about the comparison: `same a b` is true exactly when the two lists are equal.
+--
+-- So `ct_eq` can't accept a forged tag, and can't reject a right one. Whether it runs in constant
+-- time is a different question, which no contract in Rattle can state yet.
+
+from Prim.Native.Nat use bit_or, bit_xor, ℕ
+from Rattle.ciphers.specs.Compare use fold_diff, same
+from native.Bits use bit_or-eq-zero_iff, bit_or-zero, bit_xor-eq-zero_iff, bit_xor_self
+from native.List use length
+from std.Bool use true
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌↔◌
+from std.Path use refl, ◌≡◌
+
+-- A bit that is set in the accumulator stays set. So a final 0 means that the accumulator started
+-- at 0 and that no pair of bytes differed.
+pub fold_diff_zero :
+    (acc : ℕ) (a b : List ℕ) → length a ≡ length b → fold_diff acc a b ≡ 0 → (acc ≡ 0) × (a ≡ b)
+unfolding fold_diff
+fold_diff_zero acc [] [] len h = (h, refl)
+fold_diff_zero acc [] (y ∷ ys) len h = absurd omega
+fold_diff_zero acc (x ∷ xs) [] len h = absurd omega
+fold_diff_zero acc (x ∷ xs) (y ∷ ys) len h =
+    let ih = fold_diff_zero (bit_or acc (bit_xor x y)) xs ys omega h in
+    let parts = (bit_or-eq-zero_iff acc (bit_xor x y)).0 ih.0 in
+    let head : x ≡ y = (bit_xor-eq-zero_iff x y).0 parts.1 in
+    (parts.0, rw (head, ih.1) refl)
+
+-- Comparing a list with itself adds no bits.
+pub fold_diff_self : (acc : ℕ) (a : List ℕ) → fold_diff acc a a ≡ acc
+unfolding fold_diff
+fold_diff_self acc [] = refl
+fold_diff_self acc (x ∷ xs) = rw (bit_xor_self x, bit_or-zero acc) (fold_diff_self acc xs)
+
+-- **The comparison decides equality.**
+pub same_iff : (a b : List ℕ) → (same a b ≡ true) ↔ (a ≡ b)
+unfolding same
+same_iff a b =
+    (λ h.
+        let len : length a ≡ length b = grind in
+        let none : fold_diff 0 a b ≡ 0 = grind in
+        (fold_diff_zero 0 a b len none).1,
+      λ e. rw e (grind (fold_diff_self 0 b)))

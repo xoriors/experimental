@@ -167,7 +167,8 @@ position late and a test vector with one bit flipped are refused in the same run
   cryptographic libraries, and it is what a tool like this can rule out.
 - **One theorem is about insecurity.** `two_time_pad` proves that XOR-ing two ciphertexts made with the
   same keystream gives the XOR of the plaintexts, whatever the key. It is the reason counter mode must
-  never reuse a nonce, stated as mathematics.
+  never reuse a nonce, stated as mathematics. It is also why `xtea_ctr` requires a message of at most
+  2^35 bytes: past that its 32-bit counter wraps, and the message would reuse its own keystream.
 - **`ct_eq` is not proved to run in constant time.** Rattle's contracts can't speak of timing or side
   channels yet, which its README lists as an open question. Its contract says that the loop can't accept a
   wrong tag, and `same_iff` proves that of the specification. The constant-time shape of the loop is a

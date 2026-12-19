@@ -28,9 +28,11 @@ repeating_stream key i = get_or key (i % length key) 0
 abbrev pub byte_of : ℕ → ℕ → ℕ
 byte_of word i = word / 2 ^ (8 * (3 - i)) % 256
 
--- Counter mode over XTEA: block `n` of the keystream is the encryption of (nonce, n),
--- and its eight bytes are the two words, highest byte first.
+-- Byte `j` of a keystream block, which is two words: the first word's bytes, then the second's.
+abbrev pub block_byte : ℕ × ℕ → ℕ → ℕ
+block_byte block j = cond (ltb j 4) (byte_of block.0 j) (byte_of block.1 (j - 4))
+
+-- Counter mode over XTEA: block `n` of the keystream is the encryption of (nonce, n).
+-- The counter is a 32-bit word, so it wraps after 2^32 blocks.
 abbrev pub ctr_stream : List ℕ → ℕ → ℕ → ℕ
-ctr_stream key nonce i =
-    let block = encrypt key nonce (i / 8 % 2 ^ 32) in
-    cond (ltb (i % 8) 4) (byte_of block.0 (i % 8)) (byte_of block.1 (i % 8 - 4))
+ctr_stream key nonce i = block_byte (encrypt key nonce (i / 8 % 2 ^ 32)) (i % 8)

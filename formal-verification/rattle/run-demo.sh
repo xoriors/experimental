@@ -5,46 +5,54 @@
 #
 # Rattle bootstraps itself from AnTT: `reference/stage0/stage0.sh` there takes Rattle source to an
 # x86-64 Linux executable with nothing but the proof checker. This script points it at `core`,
-# `ciphers` and `demo`. It takes about 25 minutes on 4 cores, nearly all of it for `core`, and a
-# second run goes on from where the first one stopped.
+# `ciphers` and `demo`. It takes about 25 minutes on 4 cores, nearly all of it for `core`. An
+# interrupted run goes on from where it stopped, and a finished one is only run again.
 #
 # What this build does and doesn't show:
-#   - It PROVES NOTHING about the contracts. The front end checks no `requires` or `ensures`.
-#   - The machine code is proved to act as the front end's MIR does. That is the bootstrap
-#     backend's theorem, and AnTT checks it for this program while assembling.
+#   - It PROVES NOTHING about the contracts. The front end checks no `requires` or `ensures`,
+#     no borrows and no overflow.
 #   - The demo's exit status is 0 if every known answer came out right, and otherwise the number
 #     of the first check that failed.
 #
-# It needs x86-64 Linux, rustup (only if `antt` isn't built yet), Bash and the GNU tools.
+# It needs x86-64 Linux, Bash, the GNU tools, and the `antt` binary that check.sh uses.
 
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-: "${RATTLE_REPO:?set RATTLE_REPO to a checkout of https://github.com/anthropics/rattle}"
+source "$here/find-antt.sh"
 work=${WORK:-$here/build}
 mkdir -p "$work"
 work=$(cd "$work" && pwd)
 
-cd "$RATTLE_REPO/rattle"
-source bootstrap/steps.sh
-# Stage 0 of Rattle's bootstrap: the proof checker, and the three crates that are computed from other sources.
-if [ ! -x build/cargo/release/antt ]; then
-  (cd ../antt && rustup target add x86_64-unknown-linux-musl)
-  build_antt
+# The pipeline keeps each step's result by name, so results of other sources have to go.
+sources=$( (echo "$RATTLE_REPO"; cd "$here" && find ciphers/src demo/src -name '*.rt' | sort | xargs sha256sum) | sha256sum)
+if [ "$(cat "$work/sources.sha256" 2> /dev/null)" != "$sources" ]; then
+  rm -rf "$work/work" "$work/demo"
+  echo "$sources" > "$work/sources.sha256"
 fi
-[ -e build/compiler/cli/source-hash/src/lib.rt ] || generate_sources
 
-printf '%s\n' \
-  "core $PWD/library/core/src/lib.rt" \
-  "ciphers $here/ciphers/src/lib.rt" \
-  "demo $here/demo/src/main.rt ciphers" > "$work/crates"
+if [ ! -x "$work/demo" ]; then
+  printf '%s\n' \
+    "core $RATTLE_REPO/rattle/library/core/src/lib.rt" \
+    "ciphers $here/ciphers/src/lib.rt" \
+    "demo $here/demo/src/main.rt ciphers" > "$work/crates"
 
-# antt trusts its cache, so this build gets one of its own.
-export ANTT_CACHE_DIR=$work/antt-cache
-JOBS=${JOBS:-$(nproc)} WORK=$work/work reference/stage0/stage0.sh --unproved "$work/crates" "$work/demo" 2> "$work/build.log" ||
-  { tail -n 40 "$work/build.log" >&2; echo "FAILED: the build log is $work/build.log" >&2; exit 1; }
+  # Each job may take 4 GiB, so the memory that is free limits how many run at once. This is Rattle's own rule.
+  fit=$(awk '/^MemAvailable/ { print ($2 < 4.3e6 ? 1 : int($2 / 4.3e6)) }' /proc/meminfo)
+  cores=$(nproc)
+  # antt trusts its cache, so this build gets one of its own.
+  if ! ANTT=$antt ANTT_CACHE_DIR=$work/antt-cache JOBS=${JOBS:-$((fit < cores ? fit : cores))} WORK=$work/work \
+    "$RATTLE_REPO/rattle/reference/stage0/stage0.sh" --unproved "$work/crates" "$work/demo" 2> "$work/build.log"; then
+    tail -n 40 "$work/build.log" >&2
+    echo "FAILED: the build's log is $work/build.log" >&2
+    exit 1
+  fi
+fi
 
 status=0
 "$work/demo" || status=$?
-echo "demo exited with status $status"
-[ "$status" = 0 ] && echo "ok: every known answer came out right" || echo "FAILED: check $status"
+if [ "$status" = 0 ]; then
+  echo "ok: the demo exited with status 0, so every known answer came out right"
+else
+  echo "FAILED: the demo exited with status $status, the number of the first check that failed"
+fi
 exit "$status"

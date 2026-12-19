@@ -1,12 +1,14 @@
-//! Building blocks of symmetric encryption, each proved against a specification in `specs/`.
+//! Building blocks of symmetric encryption, each with a contract against a specification in `specs/`.
 //!
 //! - [`words`]: 32-bit rotations, the "R" of add-rotate-xor ciphers.
 //! - [`xtea`]: the XTEA block cipher.
 //! - [`stream`]: XOR with a one-time pad, with a repeating key, and with XTEA in counter mode.
 //! - [`compare`]: comparing two tags without stopping at the first difference.
 //!
-//! The crate is total: no function here panics, reads out of bounds, overflows or loops forever.
-//! It uses only `core`, so nothing allocates.
+//! The crate is marked `#![total]`: every function here promises that it doesn't panic, read out of
+//! bounds, overflow or loop forever. It uses only `core`, so nothing allocates.
+//!
+//! The README's status table says which of these promises are proved so far.
 
 #![targets("x86_64-linux")]
 #![total]

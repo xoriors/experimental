@@ -1,8 +1,8 @@
-//! Runs the verified ciphers on known answers.
+//! Runs the ciphers on known answers.
 //!
 //! The exit status is 0 if every check passes, and otherwise the number of the first one that
-//! fails. The contract on `main` says that it is always 0. So the build *proves* that the checks
-//! pass, from the theorems in `ciphers/lemmas/`, and running the program only confirms it.
+//! fails. The contract on `main` says that it is always 0. So a proved build shows that the checks
+//! pass before the program ever runs, and running it only confirms that.
 
 #![targets("x86_64-linux")]
 

@@ -1,8 +1,8 @@
 //! XTEA: a 64-bit block cipher with a 128-bit key (Needham and Wheeler, 1997).
 //!
-//! The code is the textbook loop. What Rattle adds is in the clauses: each function is proved to
-//! compute the function of the same name in `specs/Xtea.antt`, and that file's theorems then
-//! hold of the machine code. The strongest one is on [`round_trip`].
+//! The code is the textbook loop. What Rattle adds is in the clauses: each function's contract
+//! says that it computes the function of the same name in `specs/Xtea.antt`. Once a contract is
+//! proved, that file's theorems hold of the machine code. The strongest one is on [`round_trip`].
 //!
 //! XTEA is here because it is small and real, with published test vectors. It is not a cipher to
 //! protect anything with today: its block is 64 bits, and it has related-key weaknesses.
@@ -77,8 +77,8 @@ pub fn decrypt_block(key: &[u32; 4], v0: u32, v1: u32) -> (u32, u32)
 /// Encrypts a block and decrypts it again.
 ///
 /// The contract doesn't mention XTEA: for every key and every block, the result is the block.
-/// Its proof is one call to the theorem `decrypt_encrypt` of `specs/Lemmas/Xtea`, so that
-/// theorem is now a fact about this function's machine code.
+/// It follows from the theorem `decrypt_encrypt` of `specs/Lemmas/Xtea` and the two contracts
+/// above, and it turns that theorem into a fact about this function's machine code.
 pub fn round_trip(key: &[u32; 4], v0: u32, v1: u32) -> (u32, u32)
     ensures { result ≡ (v0, v1) }
 {

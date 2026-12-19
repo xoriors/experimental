@@ -191,7 +191,6 @@ pub vector_1 : encrypt test_key 1094861636 1162233672 ≡ (1232991184, 191897106
 unfolding encrypt encrypt_rounds encrypt_round low_mask high_mask mix
 vector_1 = refl
 
-
 -- key 00010203 04050607 08090a0b 0c0d0e0f, block 41414141 41414141, gives e78f2d13 744341d8
 pub vector_2 : encrypt test_key 1094795585 1094795585 ≡ (3884920083, 1950564824)
 unfolding encrypt encrypt_rounds encrypt_round low_mask high_mask mix

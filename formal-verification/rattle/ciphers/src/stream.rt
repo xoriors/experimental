@@ -39,9 +39,7 @@ pub fn xor_repeating(data: &mut [u8], key: &[u8])
 #[inline]
 fn keystream_byte(block: (u32, u32), j: usize) -> u8
     requires { j < 8 }
-    ensures {
-        result ≡ cond (ltb j 4) (specs.stream.byte_of block.0 j) (specs.stream.byte_of block.1 (j - 4))
-    }
+    ensures { result ≡ specs.stream.block_byte block j }
 {
     if j < 4 {
         ((block.0 >> (8 * (3 - j as u32))) % 256) as u8

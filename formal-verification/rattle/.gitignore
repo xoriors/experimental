@@ -1,2 +1,4 @@
 bazel-*
 /build/
+/MODULE.bazel.lock
+/user.bazelrc

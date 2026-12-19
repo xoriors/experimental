@@ -1,4 +1,4 @@
-# rattle: a cipher and its building blocks, verified
+# rattle: a cipher and its building blocks, with proofs
 
 A small crate of symmetric-encryption primitives written in [Rattle](https://github.com/anthropics/rattle),
 Anthropic's Rust-like language whose functions carry contracts and whose contracts are proved. It is here to
@@ -19,9 +19,9 @@ only one of them runs on a small machine.
 
 | Layer | Status | Checked by |
 | --- | --- | --- |
-| The specifications in `ciphers/specs/`, and the 46 theorems about them in `ciphers/lemmas/` | **Machine-checked.** 77 declarations accepted, no hole, no axiom. | `./check.sh`, which needs only the AnTT proof checker (a 20-minute Cargo build) and runs in 2 seconds |
-| Five deliberately false theorems in `mutants/` | **Each one refused**, three of them with a counterexample | `./check.sh` |
-| The Rattle code in `ciphers/src/` and `demo/src/` compiles, and the executable gets every known answer right | **Run.** The demo exits with 0 after 22 checks. The machine code is proved to act as the front end's MIR does. | `./run-demo.sh`, which uses Rattle's bootstrap pipeline: AnTT alone compiles the source. It checks no contract. |
+| The specifications in `ciphers/specs/`, and the 46 theorems about them in `ciphers/lemmas/` | **Machine-checked.** 77 declarations accepted, no hole, no axiom. | `./check.sh`, which needs only the AnTT proof checker (a 20-minute Cargo build) and runs in a few seconds |
+| Five deliberately false theorems in `mutants/` | **Each one refused** in the way its file expects, three of them with a counterexample | `./check.sh` |
+| The Rattle code in `ciphers/src/` and `demo/src/` compiles, and the executable gets every known answer right | **Run, not proved.** The demo exits with 0 after 22 checks. | `./run-demo.sh`, which uses Rattle's bootstrap pipeline: AnTT alone compiles the source. It checks no contract, no borrow and no overflow. |
 | The code meets its contracts: the loop invariants and the remaining goals in `ciphers/proofs/` | **Not checked, and not written.** | Needs the full Rattle compiler, whose bootstrap takes 4 to 6 hours on 12 cores with 32 GiB |
 
 So today the mathematics is proved and the code runs, but the link between them, "this loop computes that
@@ -33,14 +33,14 @@ function", is still a claim in a contract. Closing it is the next step, and
 | Code (`ciphers/src/`) | Its contract says | Theorems about that (`ciphers/lemmas/`) |
 | --- | --- | --- |
 | `xtea::encrypt_block`, `decrypt_block` | The result is `specs.xtea.encrypt` / `decrypt` of the key and block | `decrypt_encrypt` and `encrypt_decrypt`: each undoes the other, so a key gives a permutation of the 2^64 blocks. `vector_1` to `vector_6`: the specification computes the published test vectors. `encrypt_words`: the result fits in two `u32`. |
-| `xtea::round_trip` | `result ≡ (v0, v1)`, with no specification named | Its proof is one use of `decrypt_encrypt` |
+| `xtea::round_trip` | `result ≡ (v0, v1)`, with no specification named | Follows from `decrypt_encrypt` and the two contracts above |
 | `stream::xor_pad`, `xor_repeating`, `xtea_ctr` | The new bytes are `specs.stream.xor_with STREAM 0` of the old ones | `xor_with_involution`: applying any keystream twice gives the message back, so decryption is encryption. `two_time_pad`: two messages under one keystream leak their XOR. |
 | `words::rotl`, `rotr` | The result is `specs.words.rotl32` / `rotr32`, for amounts from 1 to 31 | `rotr32_rotl32`, `rotl32_rotr32`: rotating there and back is the identity |
 | `compare::ct_eq` | `(result ≡ true) ↔ (a.now ≡ b.now)` | `same_iff`: the OR-of-XORs loop decides equality |
 
 `demo/src/main.rt` runs all of them on known answers and returns the number of the first check that fails.
-Its `main` carries `ensures { result ≡ 0 }`: once the code-level proofs exist, the build itself proves that
-every check passes, and running the program only confirms it.
+Its `main` carries `ensures { result ≡ 0 }`: once the code-level proofs exist, the build itself shows that
+every check passes, before the program ever runs.
 
 ## A tour of the language
 
@@ -169,8 +169,9 @@ position late and a test vector with one bit flipped are refused in the same run
   same keystream gives the XOR of the plaintexts, whatever the key. It is the reason counter mode must
   never reuse a nonce, stated as mathematics.
 - **`ct_eq` is not proved to run in constant time.** Rattle's contracts can't speak of timing or side
-  channels yet, which its README lists as an open question. Its contract proves that the loop can't
-  accept a wrong tag. The constant-time shape of the loop is a design choice that nothing checks.
+  channels yet, which its README lists as an open question. Its contract says that the loop can't accept a
+  wrong tag, and `same_iff` proves that of the specification. The constant-time shape of the loop is a
+  design choice that nothing checks.
 - **XTEA is a teaching cipher.** Its 64-bit block is too small for modern use and it has related-key
   weaknesses. It is here because it is real, tiny, and has test vectors.
 
@@ -189,7 +190,7 @@ RATTLE_REPO=$PWD/rattle formal-verification/rattle/check.sh
 == specs and theorems
 src/Lemmas/Xtea.antt: 30 declaration(s) admitted, 0 rejected, 0 with holes
 ...
-antt-project.json: 1 library checked together: 10 module(s), 77 declaration(s) admitted, 0 not, in 1.61 s
+antt-project.json: 1 library checked together: 10 module(s), 77 declaration(s) admitted, 0 not, in 3.91 s
 == mutants, each of which has to be refused
 refused   CompareIgnoresLength: TacticRefused
 refused   KeystreamOutOfStep: RewriteNoOccurrence
@@ -206,19 +207,16 @@ RATTLE_REPO=$PWD/rattle formal-verification/rattle/run-demo.sh    # about 25 min
 ```
 
 ```
-demo exited with status 0
-ok: every known answer came out right
+ok: the demo exited with status 0, so every known answer came out right
 ```
 
-That build is Rattle's own bootstrap path: a reference front end and a small proved backend, both written
-in AnTT, take source to an x86-64 Linux executable. It checks no `requires` and no `ensures`, so it shows
-that the code runs and computes the right answers, not that it meets its contracts.
+That build is Rattle's own bootstrap path: a reference front end and a small backend, both written in
+AnTT, take source to an x86-64 Linux executable.
 
 ## What is left
 
-The contracts in `ciphers/src/` are stated but their proofs are not written, because the tool that checks
-them is the Rattle compiler itself and it has no prebuilt binary. Bootstrapping it from source takes 4 to 6
-hours on 12 cores with 32 GiB of memory (`rattle/README.md` in Rattle's repository).
+The last row of the status table: the tool that checks code against contracts is the Rattle compiler
+itself, and it has no prebuilt binary (`rattle/README.md` in Rattle's repository has the bootstrap).
 
 With a compiler in `rattle/build/rattle`, the work is:
 
@@ -228,13 +226,15 @@ With a compiler in `rattle/build/rattle`, the work is:
    `32 - round`. For the stream ciphers it is "the first `i` bytes are those of `xor_with`, and the rest
    are untouched".
 3. Answer the goals that the default tactic leaves in `ciphers/proofs/Lib.antt`. Most should be one call
-   to a lemma that `ciphers/lemmas/` already proves: `round_trip` is `decrypt_encrypt`, `ct_eq`'s second
-   clause is `same_iff`, and `main`'s `result ≡ 0` is the six `vector_*` theorems.
+   to a lemma that `ciphers/lemmas/` already proves: `round_trip` needs `decrypt_encrypt`, `ct_eq`'s
+   second clause needs `same_iff`, and `main`'s `result ≡ 0` needs the `vector_*` theorems for its XTEA
+   checks and computations of the same kind for the others.
 4. `bazel build //demo` then fails unless every proof checks, and the executable it writes is covered by
    Rattle's backend theorem down to the x86 bytes.
 
 `MODULE.bazel` and the two `BUILD.bazel` files follow Rattle's `tests/outside` example and have not been
-run, for the same reason.
+run, for the same reason. `MODULE.bazel` expects Rattle's checkout beside this repository. For another
+place, put `common --override_module=rattle=/path/to/rattle/rattle` in a `user.bazelrc` in this folder.
 
 ## Layout
 
@@ -246,4 +246,5 @@ ciphers/
 demo/src/     a program that checks known answers and exits with 0
 mutants/      false theorems that the checker has to refuse
 check.sh      checks specs, lemmas and mutants with AnTT alone
+run-demo.sh   compiles the code with AnTT alone, proving nothing, and runs the demo
 ```

@@ -23,7 +23,7 @@ pub fn rotr(x: u32, amount: u32) -> u32
 }
 
 /// Rotates left and then back. The contract names no specification: it only says that the word
-/// comes back, which the proof gets from the lemma `rotr32_rotl32`.
+/// comes back, which follows from the lemma `rotr32_rotl32`.
 pub fn rotate_there_and_back(x: u32, amount: u32) -> u32
     requires { 0 < amount × amount < 32 }
     ensures { result ≡ x }

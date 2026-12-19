@@ -13,7 +13,7 @@ from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌+◌, ◌<◌
 from Rattle.ciphers.specs.Stream use ctr_stream, pad_stream, repeating_stream, xor_with
 from native.Bits use bit_xor_cancel_right, digit_laws, eq_of_test_bit-eq
 from native.List use get_or, length
-from std.List use List, [], ◌∷◌
+from std.List use List, [], zip_with, ◌∷◌
 from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
 pub xor_with_length : (stream : ℕ → ℕ) (start : ℕ) (message : List ℕ) → length (xor_with stream start message) ≡ length message
@@ -52,23 +52,18 @@ xor_with_at stream start (byte ∷ rest) (suc j) h =
 
 -- ---- Reusing a keystream
 
--- The XOR of two lists, up to the shorter one
-unfoldable pub xor_lists : List ℕ → List ℕ → List ℕ
-xor_lists [] _ = []
-xor_lists (_ ∷ _) [] = []
-xor_lists (x ∷ xs) (y ∷ ys) = bit_xor x y ∷ xor_lists xs ys
-
 -- A shared mask cancels: `(x ^ k) ^ (y ^ k)` is `x ^ y`. Two numbers are equal if all their bits are.
 pub mask_cancels : (x y k : ℕ) → bit_xor (bit_xor x k) (bit_xor y k) ≡ bit_xor x y
 mask_cancels x y k = eq_of_test_bit-eq _ _ λ i. simp digit_laws grind_qf
 
 -- **The two-time pad.** Whoever sees two ciphertexts that were made with the same keystream can XOR
--- them, and the keystream cancels: what is left is the XOR of the two messages, whatever the key was.
+-- them byte by byte (`zip_with bit_xor`), and the keystream cancels: what is left is the XOR of the
+-- two messages, whatever the key was.
 -- This is why counter mode must never repeat a nonce under one key.
 pub two_time_pad :
     (stream : ℕ → ℕ) (start : ℕ) (a b : List ℕ) →
-    xor_lists (xor_with stream start a) (xor_with stream start b) ≡ xor_lists a b
-unfolding xor_lists
+    zip_with bit_xor (xor_with stream start a) (xor_with stream start b) ≡ zip_with bit_xor a b
+unfolding zip_with
 two_time_pad stream start [] b = refl
 two_time_pad stream start (x ∷ xs) [] = refl
 two_time_pad stream start (x ∷ xs) (y ∷ ys) =

@@ -181,13 +181,14 @@ position late and a test vector with one bit flipped are refused in the same run
 
 ## Running it
 
-Clone Rattle next to this repository, or anywhere, and point `RATTLE_REPO` at it.
+Clone Rattle next to this repository, which is where `MODULE.bazel` looks for it, or anywhere else, and
+point `RATTLE_REPO` at it. From this repository's root:
 
 ```sh
-git clone https://github.com/anthropics/rattle
-(cd rattle/antt && cargo build --release -p antt)     # the proof checker: about 20 minutes
+git clone https://github.com/anthropics/rattle ../rattle
+(cd ../rattle/antt && cargo build --release -p antt)     # the proof checker: about 20 minutes
 
-RATTLE_REPO=$PWD/rattle formal-verification/rattle/check.sh
+RATTLE_REPO=$PWD/../rattle formal-verification/rattle/check.sh
 ```
 
 ```
@@ -207,7 +208,7 @@ ok
 To compile the Rattle code and run it, with no Rattle compiler:
 
 ```sh
-RATTLE_REPO=$PWD/rattle formal-verification/rattle/run-demo.sh    # about 25 minutes on 4 cores
+RATTLE_REPO=$PWD/../rattle formal-verification/rattle/run-demo.sh    # about 25 minutes on 4 cores
 ```
 
 ```
@@ -215,7 +216,8 @@ ok: the demo exited with status 0, so every known answer came out right
 ```
 
 That build is Rattle's own bootstrap path: a reference front end and a small backend, both written in
-AnTT, take source to an x86-64 Linux executable.
+AnTT, take source to an x86-64 Linux executable. Its results are kept in `build/` in this folder, or in the
+folder that `WORK` names. The path of this folder and the path of Rattle's checkout can't have a space in them.
 
 ## What is left
 

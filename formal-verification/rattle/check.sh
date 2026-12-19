@@ -16,6 +16,8 @@
 #    as a renamed import, fails this script.
 
 set -euo pipefail
+# With a CDPATH in the environment, `cd` prints the folder that it enters, which would end up in the paths below.
+unset CDPATH
 here=$(cd "$(dirname "$0")" && pwd)
 source "$here/find-antt.sh"
 

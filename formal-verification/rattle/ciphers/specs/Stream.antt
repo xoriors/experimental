@@ -33,7 +33,8 @@ abbrev pub block_byte : ℕ × ℕ → ℕ → ℕ
 block_byte block j = cond (ltb j 4) (byte_of block.0 j) (byte_of block.1 (j - 4))
 
 -- Counter mode over XTEA: block `n` of the keystream is the encryption of (nonce, n).
--- The counter is a 32-bit word, so it wraps after 2^32 blocks: from byte 2^35 on, the keystream
--- repeats. That is why `xtea_ctr` requires a message of at most 2^35 bytes.
+-- Here the counter is a number that never wraps. The code's is a 32-bit word, which agrees with it for
+-- 2^32 blocks. That is why `xtea_ctr` requires a message of at most 2^35 bytes: past that, the code
+-- would reuse its keystream and no longer compute this.
 abbrev pub ctr_stream : List ℕ → ℕ → ℕ → ℕ
-ctr_stream key nonce i = block_byte (encrypt key nonce (i / 8 % 2 ^ 32)) (i % 8)
+ctr_stream key nonce i = block_byte (encrypt key nonce (i / 8)) (i % 8)

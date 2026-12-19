@@ -25,7 +25,7 @@ work=$(realpath "$(mktemp -d)")
 trap 'rm -rf "$work"' EXIT
 # antt trusts its cache. This run's own starts empty, so every declaration is elaborated and checked here,
 # AnTT's own library included, and nothing is read from or left in ~/.cache/antt.
-export TERM=dumb ANTT_CACHE_DIR=$work/cache
+export ANTT_CACHE_DIR=$work/cache
 cd "$work"
 
 # The crate's specs/ is the library's root, and its lemmas/ are the modules below `Lemmas`.
@@ -41,7 +41,8 @@ if ! "$antt" check src > library.log 2>&1; then
   echo "FAILED: the library was not accepted" >&2
   exit 1
 fi
-grep -E '^(src/|antt-project.json: 1 library)' library.log | sed 's/;.*//'
+# The verdict is in already: this only shows the counts.
+grep -E '^(src/|antt-project.json: 1 library)' library.log || true
 
 echo "== mutants, each of which has to be refused"
 failed=0

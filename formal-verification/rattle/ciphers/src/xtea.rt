@@ -1,8 +1,8 @@
 //! XTEA: a 64-bit block cipher with a 128-bit key (Needham and Wheeler, 1997).
 //!
-//! The code is the textbook loop. What Rattle adds is in the clauses: each function's contract
-//! says that it computes the function of the same name in `specs/Xtea.antt`. Once a contract is
-//! proved, that file's theorems hold of the machine code. The strongest one is on [`round_trip`].
+//! The code is the textbook loop. What Rattle adds is in the clauses: each contract names the function
+//! of `specs/Xtea.antt` that the code computes, except [`round_trip`]'s, which names none and is the
+//! strongest. Once a contract is proved, the theorems about that function hold of the machine code.
 //!
 //! XTEA is here because it is small and real, with published test vectors. It is not a cipher to
 //! protect anything with today: its block is 64 bits, and it has related-key weaknesses.

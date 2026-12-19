@@ -193,6 +193,7 @@ RATTLE_REPO=$PWD/../rattle formal-verification/rattle/check.sh
 
 ```
 == specs and theorems
+...
 src/Lemmas/Xtea.antt: 28 declaration(s) admitted, 0 rejected, 0 with holes
 ...
 antt-project.json: 1 library checked together: 10 module(s), 75 declaration(s) admitted, 0 not, in 3.91 s

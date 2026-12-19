@@ -48,7 +48,7 @@ work=$(realpath "$work")
 # Rattle's sources and AnTT's library, and antt itself. Rattle's build/ only holds what is made from them.
 # -xtype f also takes a link to a file, which sha256sum reads through: many modules of AnTT's library are
 # links into antt/third_party. The files are put in the C locale's order, so the hash is the same under any locale.
-sources=$(find "$here/ciphers/src" "$here/demo/src" "$RATTLE_REPO/rattle" "$RATTLE_REPO/antt/lib" "$antt" \
+sources=$(find "$here/ciphers/src" "$here/demo/src" "$RATTLE_REPO/rattle" "$lib" "$antt" \
   -path "$RATTLE_REPO/rattle/build" -prune -o -xtype f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum)
 if [ "$(cat "$work/sources.sha256" 2> /dev/null)" != "$sources" ]; then
   # WORK may name a folder that holds something else, so only one that this script filled is emptied.

@@ -51,7 +51,7 @@ Symmetric-encryption primitives in [Rattle](https://github.com/anthropics/rattle
 - `ciphers/specs/` and `ciphers/lemmas/` (AnTT) are machine-checked: `RATTLE_REPO=/path/to/rattle formal-verification/rattle/check.sh` needs only the `antt` binary (`cargo build --release -p antt` in Rattle's `antt/`, about 20 minutes), takes seconds, and also requires every file of `mutants/` to be refused. Run it after any edit to an `.antt` file.
 - `ciphers/src/*.rt` and `demo/src/main.rt` are Rattle. Their contracts cite the specs by name (`specs.xtea.encrypt`), so renaming a spec means editing the clause too. Checking that the code meets its contracts needs the full Rattle compiler, which has no prebuilt binary and takes 4 to 6 hours to bootstrap on 12 cores with 32 GiB. Until `ciphers/proofs/` exists, treat those contracts as stated, not proved, and say so.
 - AnTT is not Lean or Agda, and Rattle is not Rust. Read `skills/antt/SKILL.md` and `skills/rattle/SKILL.md` in Rattle's repository before writing either.
-- The XTEA constants and the six test vectors in `lemmas/Xtea.antt` are the published ones. Keep them exact.
+- The XTEA constants in `specs/Xtea.antt` and `src/xtea.rt`, and the six test vectors in `lemmas/Xtea.antt`, are the published ones. Keep them exact.
 
 ### screen-narrator-d1 — working prototype
 

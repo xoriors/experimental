@@ -6,6 +6,10 @@
 : "${RATTLE_REPO:?set RATTLE_REPO to a checkout of https://github.com/anthropics/rattle}"
 RATTLE_REPO=$(realpath -e "$RATTLE_REPO")
 lib=$RATTLE_REPO/antt/lib
+if [ ! -d "$lib" ]; then
+  echo "error: RATTLE_REPO has to be the root of Rattle's checkout, which holds rattle/ and antt/: $RATTLE_REPO has no antt/lib" >&2
+  exit 2
+fi
 
 antt=${ANTT:-$(command -v antt || true)}
 for candidate in "$RATTLE_REPO/antt/target/release/antt" "$RATTLE_REPO/rattle/build/cargo/release/antt"; do

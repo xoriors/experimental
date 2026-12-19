@@ -25,7 +25,7 @@ only one of them runs on a small machine.
 | The specifications in `ciphers/specs/`, and the 44 theorems about them in `ciphers/lemmas/` | **Machine-checked.** 75 declarations accepted, no hole, no axiom. | `./check.sh`, which needs only the AnTT proof checker (a 20-minute Cargo build) and runs in a few seconds |
 | Five deliberately false theorems in `mutants/` | **Each one refused** in the way its file expects, three of them with a counterexample | `./check.sh` |
 | The Rattle code in `ciphers/src/` and `demo/src/` compiles, and the executable gets every known answer right | **Run, not proved.** The demo exits with 0 after 22 checks. | `./run-demo.sh`, which uses Rattle's bootstrap pipeline: AnTT alone compiles the source. It checks no contract, no borrow and no overflow. |
-| The code meets its contracts: the loop invariants and the remaining goals in `ciphers/proofs/` | **Not checked, and not written.** | Needs the full Rattle compiler, whose bootstrap takes 4 to 6 hours on 12 cores with 32 GiB |
+| The code meets its contracts: the loop invariants and the remaining goals, in each crate's `proofs/` | **Not checked, and not written.** | Needs the full Rattle compiler, whose bootstrap takes 4 to 6 hours on 12 cores with 32 GiB |
 
 So today the mathematics is proved and the code runs, but the link between them, "this loop computes that
 function", is still a claim in a contract. Closing it is the next step, and
@@ -233,10 +233,12 @@ With a compiler in `rattle/build/rattle`, the work is:
    `32 - round`. For the stream ciphers it is "the first `i` bytes are those of `xor_with`, and the rest
    are untouched".
 3. Answer the goals that the default tactic leaves in `ciphers/proofs/Lib.antt`. Most should be one call
-   to a lemma that `ciphers/lemmas/` already proves: `round_trip` needs `decrypt_encrypt`, `ct_eq`'s
-   second clause needs `same_iff`, and `main`'s `result ≡ 0` needs the `vector_*` theorems for its XTEA
+   to a lemma that `ciphers/lemmas/` already proves: `round_trip` needs `decrypt_encrypt`, and `ct_eq`'s
+   second clause needs `same_iff`.
+4. The demo is a crate of its own, and a crate's proofs are its own too: `bazel run //demo:demo.dev`, and
+   the answers go in `demo/proofs/`. `main`'s `result ≡ 0` needs the `vector_*` theorems for its XTEA
    checks and computations of the same kind for the others.
-4. `bazel build //demo` then fails unless every proof checks, and the executable it writes is covered by
+5. `bazel build //demo` then fails unless every proof checks, and the executable it writes is covered by
    Rattle's backend theorem down to the x86 bytes.
 
 `MODULE.bazel` and the two `BUILD.bazel` files follow Rattle's `tests/outside` example and have not been

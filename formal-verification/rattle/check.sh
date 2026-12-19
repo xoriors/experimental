@@ -32,8 +32,10 @@ cd "$work"
 mkdir -p src/Lemmas
 cp -r "$here/ciphers/specs/." src/
 cp -r "$here/ciphers/lemmas/." src/Lemmas/
+# A path goes into the project file as a JSON string, so its backslashes and quotes are escaped.
+json() { local text=${1//\\/\\\\}; printf '%s' "${text//\"/\\\"}"; }
 printf '{"name": "Rattle-ciphers-specs", "mounts": {"std": "%s", "native": "%s/native", "Rattle.ciphers.specs": "."}, "native-extensions": ["nat"]}\n' \
-  "$lib" "$lib" > antt-project.json
+  "$(json "$lib")" "$(json "$lib")" > antt-project.json
 
 echo "== specs and theorems"
 if ! "$antt" check src > library.log 2>&1; then

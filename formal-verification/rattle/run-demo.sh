@@ -21,9 +21,7 @@
 # It needs x86-64 Linux, Bash, the GNU tools, and the `antt` binary that check.sh uses.
 
 set -euo pipefail
-# With a CDPATH in the environment, `cd` prints the folder that it enters, which would end up in the paths below.
-unset CDPATH
-here=$(cd "$(dirname "$0")" && pwd)
+here=$(dirname "$(realpath "$0")")
 source "$here/find-antt.sh"
 
 # These are checked before anything is deleted or built, so that a wrong RATTLE_REPO doesn't cost the last build.
@@ -43,18 +41,13 @@ esac
 
 work=${WORK:-$here/build}
 mkdir -p "$work"
-work=$(cd "$work" && pwd)
+work=$(realpath "$work")
 
 # The pipeline keeps each step's result by name, so results of other sources, of another Rattle or
-# of another antt have to go.
-sources=$( {
-  cd "$here"
-  find ciphers/src demo/src -name '*.rt' | sort | xargs sha256sum
-  sha256sum run-demo.sh "$antt"
-  echo "$RATTLE_REPO"
-  git -C "$RATTLE_REPO" rev-parse HEAD 2> /dev/null || true
-  git -C "$RATTLE_REPO" status --porcelain --untracked-files=no 2> /dev/null || true
-} | sha256sum)
+# of another antt have to go. Everything that the build reads is hashed, with its path: these crates,
+# Rattle's sources and AnTT's library, and antt itself. Rattle's build/ only holds what is made from them.
+sources=$(find "$here/ciphers/src" "$here/demo/src" "$RATTLE_REPO/rattle" "$RATTLE_REPO/antt/lib" "$antt" \
+  -path "$RATTLE_REPO/rattle/build" -prune -o -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum)
 if [ "$(cat "$work/sources.sha256" 2> /dev/null)" != "$sources" ]; then
   # WORK may name a folder that holds something else, so only one that this script filled is emptied.
   if [ ! -f "$work/sources.sha256" ] && { [ -e "$work/work" ] || [ -e "$work/demo" ]; }; then
@@ -87,9 +80,9 @@ status=0
 "$work/demo" || status=$?
 if [ "$status" = 0 ]; then
   echo "ok: the demo exited with status 0, so every known answer came out right"
-elif [ "$status" -le 32 ]; then
+elif [ "$status" -lt 128 ]; then
   echo "FAILED: the demo exited with status $status, the number of the first check that failed"
 else
-  echo "FAILED: the demo exited with status $status, which is no check's number: it crashed"
+  echo "FAILED: the demo was killed by signal $((status - 128)): it crashed"
 fi
 exit "$status"

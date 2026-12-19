@@ -53,7 +53,7 @@ fn keystream_byte(block: (u32, u32), j: usize) -> u8
 /// The counter is a 32-bit word. After 2^32 blocks, which is 2^35 bytes, it wraps and the
 /// keystream starts again from its first byte. So the message may be at most that long: then no
 /// two of its bytes share a keystream byte. A caller must also never use a nonce twice under one
-/// key. `two_time_pad` in `specs/Lemmas/Stream` proves what either mistake would leak.
+/// key. `two_time_pad` in `lemmas/Stream.antt` proves what either mistake would leak.
 pub fn xtea_ctr(key: &[u32; 4], nonce: u32, data: &mut [u8])
     requires { length data.old ≤ 2 ^ 35 }
     ensures { data.new ≡ specs.stream.xor_with (specs.stream.ctr_stream key.now nonce) 0 data.old }

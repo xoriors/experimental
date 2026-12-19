@@ -22,7 +22,7 @@ only one of them runs on a small machine.
 
 | Layer | Status | Checked by |
 | --- | --- | --- |
-| The specifications in `ciphers/specs/`, and the 46 theorems about them in `ciphers/lemmas/` | **Machine-checked.** 77 declarations accepted, no hole, no axiom. | `./check.sh`, which needs only the AnTT proof checker (a 20-minute Cargo build) and runs in a few seconds |
+| The specifications in `ciphers/specs/`, and the 44 theorems about them in `ciphers/lemmas/` | **Machine-checked.** 75 declarations accepted, no hole, no axiom. | `./check.sh`, which needs only the AnTT proof checker (a 20-minute Cargo build) and runs in a few seconds |
 | Five deliberately false theorems in `mutants/` | **Each one refused** in the way its file expects, three of them with a counterexample | `./check.sh` |
 | The Rattle code in `ciphers/src/` and `demo/src/` compiles, and the executable gets every known answer right | **Run, not proved.** The demo exits with 0 after 22 checks. | `./run-demo.sh`, which uses Rattle's bootstrap pipeline: AnTT alone compiles the source. It checks no contract, no borrow and no overflow. |
 | The code meets its contracts: the loop invariants and the remaining goals in `ciphers/proofs/` | **Not checked, and not written.** | Needs the full Rattle compiler, whose bootstrap takes 4 to 6 hours on 12 cores with 32 GiB |
@@ -193,9 +193,9 @@ RATTLE_REPO=$PWD/../rattle formal-verification/rattle/check.sh
 
 ```
 == specs and theorems
-src/Lemmas/Xtea.antt: 30 declaration(s) admitted, 0 rejected, 0 with holes
+src/Lemmas/Xtea.antt: 28 declaration(s) admitted, 0 rejected, 0 with holes
 ...
-antt-project.json: 1 library checked together: 10 module(s), 77 declaration(s) admitted, 0 not, in 3.91 s
+antt-project.json: 1 library checked together: 10 module(s), 75 declaration(s) admitted, 0 not, in 3.91 s
 == mutants, each of which has to be refused
 refused   CompareIgnoresLength: TacticRefused
 refused   KeystreamOutOfStep: RewriteNoOccurrence
@@ -239,8 +239,7 @@ With a compiler in `rattle/build/rattle`, the work is:
    Rattle's backend theorem down to the x86 bytes.
 
 `MODULE.bazel` and the two `BUILD.bazel` files follow Rattle's `tests/outside` example and have not been
-run, for the same reason. `MODULE.bazel` expects Rattle's checkout beside this repository. For another
-place, put `common --override_module=rattle=/path/to/rattle/rattle` in a `user.bazelrc` in this folder.
+run, for the same reason. For a checkout of Rattle that is not beside this repository, put `common --override_module=rattle=/path/to/rattle/rattle` in a `user.bazelrc` in this folder.
 
 ## Layout
 

@@ -16,14 +16,13 @@
 #    as a renamed import, fails this script.
 
 set -euo pipefail
-# With a CDPATH in the environment, `cd` prints the folder that it enters, which would end up in the paths below.
-unset CDPATH
-here=$(cd "$(dirname "$0")" && pwd)
+here=$(dirname "$(realpath "$0")")
 source "$here/find-antt.sh"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-# The mutants are checked with a cache, which is this run's own: nothing is read from or left in ~/.cache/antt.
+# antt trusts its cache. This run's own starts empty, so every declaration is elaborated and checked here,
+# AnTT's own library included, and nothing is read from or left in ~/.cache/antt.
 export TERM=dumb ANTT_CACHE_DIR=$work/cache
 cd "$work"
 
@@ -35,8 +34,7 @@ printf '{"name": "Rattle-ciphers-specs", "mounts": {"std": "%s", "native": "%s/n
   "$lib" "$lib" > antt-project.json
 
 echo "== specs and theorems"
-# --no-cache: every declaration is elaborated and checked in this run, AnTT's own library included.
-if ! "$antt" check --no-cache src > library.log 2>&1; then
+if ! "$antt" check src > library.log 2>&1; then
   cat library.log >&2
   echo "FAILED: the library was not accepted" >&2
   exit 1

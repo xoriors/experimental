@@ -2,7 +2,7 @@
 
 Rattle has no package registry: a build needs a checkout of https://github.com/anthropics/rattle
 with its compiler bootstrapped (`rattle/README.md` there). The path below assumes that checkout
-is beside this repository. Change it to yours.
+is beside this repository. For another place, see `.bazelrc`.
 """
 
 bazel_dep(name = "rattle")

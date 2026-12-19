@@ -4,7 +4,7 @@
 # `cargo build --release -p antt` in its antt/ folder, or its own bootstrap.
 
 : "${RATTLE_REPO:?set RATTLE_REPO to a checkout of https://github.com/anthropics/rattle}"
-RATTLE_REPO=$(cd "$RATTLE_REPO" && pwd)
+RATTLE_REPO=$(realpath -e "$RATTLE_REPO")
 lib=$RATTLE_REPO/antt/lib
 
 antt=${ANTT:-$(command -v antt || true)}

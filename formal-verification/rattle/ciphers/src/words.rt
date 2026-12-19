@@ -13,7 +13,7 @@ pub fn rotl(x: u32, amount: u32) -> u32
     (x << amount) | (x >> (32 - amount))
 }
 
-/// Rotates `x` right by `amount` bits. `specs/Lemmas/Words` proves that `rotr32` undoes `rotl32`.
+/// Rotates `x` right by `amount` bits. `lemmas/Words.antt` proves that `rotr32` undoes `rotl32`.
 #[inline]
 pub fn rotr(x: u32, amount: u32) -> u32
     requires { 0 < amount × amount < 32 }

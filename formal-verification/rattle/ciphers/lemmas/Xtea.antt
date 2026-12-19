@@ -7,7 +7,7 @@
 -- None of this says that XTEA is hard to break. A cipher whose rounds did nothing would pass the
 -- first two as well. What they rule out is a cipher that loses the message.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌^◌
+from Prim.Native.Nat use suc, zero, ℕ
 from Rattle.ciphers.specs.Lemmas.Words use add32_sub32, add32_word, sub32_add32, sub32_word, xor_word
 from Rattle.ciphers.specs.Words use IsWord, add32, sub32
 from Rattle.ciphers.specs.Xtea use
@@ -114,30 +114,17 @@ encrypt_decrypt_rounds (suc n) key s h =
       ∙ ap (encrypt_rounds n key) (encrypt_decrypt_round key before (decrypt_rounds_state n key s h))
       ∙ encrypt_decrypt_rounds n key s h
 
--- ---- The running sum
-
--- The sum doesn't depend on the block or the key: after `n` rounds it has grown by `n * delta`.
-pub encrypt_rounds_sum :
-    (n : ℕ) (key : List ℕ) (s : State) → IsWord s.2 → (encrypt_rounds n key s).2 ≡ (s.2 + n * delta) % 2 ^ 32
-unfolding encrypt_rounds encrypt_round
-encrypt_rounds_sum zero key s h = omega
-encrypt_rounds_sum (suc n) key s h = omega (encrypt_rounds_sum n key s h)
-
-pub decrypt_rounds_sum :
-    (n : ℕ) (key : List ℕ) (s : State) → IsWord s.2 →
-    (decrypt_rounds n key s).2 ≡ (s.2 + n * (2 ^ 32 - delta)) % 2 ^ 32
-unfolding decrypt_rounds decrypt_round
-decrypt_rounds_sum zero key s h = omega
-decrypt_rounds_sum (suc n) key s h = omega (decrypt_rounds_sum n key s h)
-
 -- ---- The cipher
 
--- Decryption starts from `final_sum`, so it is only right if encryption ends there.
+-- Decryption starts from `final_sum`, so it is only right if encryption ends there. The sum
+-- doesn't depend on the block or the key, so the checker computes it.
 pub encrypt_ends_at_final_sum : (key : List ℕ) (v0 v1 : ℕ) → (encrypt_rounds 32 key (v0, v1, 0)).2 ≡ final_sum
-encrypt_ends_at_final_sum key v0 v1 = encrypt_rounds_sum 32 key (v0, v1, 0) omega
+unfolding encrypt_rounds encrypt_round
+encrypt_ends_at_final_sum key v0 v1 = refl
 
 pub decrypt_ends_at_zero : (key : List ℕ) (v0 v1 : ℕ) → (decrypt_rounds 32 key (v0, v1, final_sum)).2 ≡ 0
-decrypt_ends_at_zero key v0 v1 = decrypt_rounds_sum 32 key (v0, v1, final_sum) omega
+unfolding decrypt_rounds decrypt_round
+decrypt_ends_at_zero key v0 v1 = refl
 
 -- **Decrypting a ciphertext gives the plaintext back**, for every key and every block.
 pub decrypt_encrypt :

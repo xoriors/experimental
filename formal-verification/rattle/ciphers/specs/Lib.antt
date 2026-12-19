@@ -1,5 +1,5 @@
--- What the contracts in `src/` mean. A clause writes `specs.words.add32`, `specs.stream.xor_with`,
--- `specs.xtea.encrypt` and `specs.compare.fold_diff`.
+-- What the contracts in `src/` mean. A clause writes `specs.words.rotl32`, `specs.stream.xor_with`,
+-- `specs.xtea.encrypt` and `specs.compare.same`.
 --
 -- Nothing here is trusted because it compiles: these files are the *definitions* that the code is proved
 -- against, so they are the part to read. The theorems about them live under `Lemmas` (the `lemmas/` folder).

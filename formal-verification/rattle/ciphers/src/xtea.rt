@@ -77,7 +77,7 @@ pub fn decrypt_block(key: &[u32; 4], v0: u32, v1: u32) -> (u32, u32)
 /// Encrypts a block and decrypts it again.
 ///
 /// The contract doesn't mention XTEA: for every key and every block, the result is the block.
-/// It follows from the theorem `decrypt_encrypt` of `specs/Lemmas/Xtea` and the two contracts
+/// It follows from the theorem `decrypt_encrypt` of `lemmas/Xtea.antt` and the two contracts
 /// above, and it turns that theorem into a fact about this function's machine code.
 pub fn round_trip(key: &[u32; 4], v0: u32, v1: u32) -> (u32, u32)
     ensures { result ≡ (v0, v1) }

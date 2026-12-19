@@ -10,9 +10,10 @@
 # 1. ciphers/specs and ciphers/lemmas are laid out as the AnTT library that the Rattle compiler
 #    would make of them. Every declaration has to be accepted. AnTT's exit status is the verdict:
 #    it is 0 only if nothing is refused, nothing has a hole, and nothing rests on an axiom.
-# 2. Each file of mutants/ states something false, and names in an `-- expect:` line the kind of
-#    refusal that shows it. The checker has to refuse each one in that way. A mutant that is
-#    accepted, or that fails for another reason such as a renamed import, fails this script.
+# 2. Each file of mutants/ states something false. Its `-- expect: KIND: TEXT` line names the kind
+#    of refusal that shows it, and words that the refusal has to contain, such as those that
+#    introduce a counterexample. A mutant that is accepted, or that fails for another reason such
+#    as a renamed import, fails this script.
 
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -20,7 +21,8 @@ source "$here/find-antt.sh"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-export TERM=dumb
+# The mutants are checked with a cache, which is this run's own: nothing is read from or left in ~/.cache/antt.
+export TERM=dumb ANTT_CACHE_DIR=$work/cache
 cd "$work"
 
 # The crate's specs/ is the library's root, and its lemmas/ are the modules below `Lemmas`.
@@ -44,14 +46,15 @@ failed=0
 for mutant in "$here"/mutants/*.antt; do
   name=$(basename "$mutant" .antt)
   expected=$(sed -n 's/^-- expect: //p' "$mutant")
+  kind=${expected%%:*} text=${expected#*: }
   cp "$mutant" "src/Lemmas/$name.antt"
   echo "pub mod $name" >> src/Lemmas.antt
   status=0
   "$antt" check "src/Lemmas/$name.antt" > mutant.log 2>&1 || status=$?
-  # The first error's kind, as in "src/Lemmas/X.antt:9:21: TacticRefused: ..."
-  found=$(sed -nE "s|^src/Lemmas/$name\\.antt:[0-9:]+ ([A-Za-z]+):.*|\\1|p" mutant.log | grep -v '^warning$' | head -n 1 || true)
+  # The first error's kind, as in "src/Lemmas/X.antt:9:21: TacticRefused: ...". Warnings and notes are in lower case.
+  found=$(sed -nE "s|^src/Lemmas/$name\\.antt:[0-9:]+ ([A-Z][A-Za-z]+):.*|\\1|p" mutant.log | head -n 1)
   # Status 1 is "refused". 0 would be a false theorem accepted, and 2 or 3 a broken mutant or a limit.
-  if [ "$status" = 1 ] && [ -n "$expected" ] && [ "$found" = "$expected" ]; then
+  if [ "$status" = 1 ] && [ -n "$expected" ] && [ "$found" = "$kind" ] && grep -qF -- "$text" mutant.log; then
     echo "refused   $name: $found"
   else
     echo "NOT AS EXPECTED   $name: exit $status, ${found:-no error}, expected ${expected:-an '-- expect:' line}"

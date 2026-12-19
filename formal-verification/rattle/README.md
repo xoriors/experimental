@@ -7,8 +7,11 @@ show what the language looks like and what it lets you say about code:
 - **XTEA**, a real 64-bit block cipher, with the theorem that decryption undoes encryption for every key and
   every block, and its published test vectors as theorems.
 - **Stream ciphers** (one-time pad, repeating key, XTEA in counter mode), all three covered by one theorem.
-- **32-bit rotations**, the "R" of add-rotate-xor ciphers, proved to lose no bit.
-- **A tag comparison** that looks at every byte, proved to answer exactly "are these equal?".
+- **32-bit rotations**, the "R" of add-rotate-xor ciphers, with the theorem that they lose no bit.
+- **A tag comparison** that looks at every byte, with the theorem that it answers exactly "are these equal?".
+
+Each theorem is about a specification, and each function's contract says that it computes that
+specification. The status table below says how much of that chain is checked.
 
 Rattle is a research preview: unaudited, unmaintained, and not for production. So is everything here.
 
@@ -36,7 +39,7 @@ function", is still a claim in a contract. Closing it is the next step, and
 | `xtea::round_trip` | `result ≡ (v0, v1)`, with no specification named | Follows from `decrypt_encrypt` and the two contracts above |
 | `stream::xor_pad`, `xor_repeating`, `xtea_ctr` | The new bytes are `specs.stream.xor_with STREAM 0` of the old ones | `xor_with_involution`: applying any keystream twice gives the message back, so decryption is encryption. `two_time_pad`: two messages under one keystream leak their XOR. |
 | `words::rotl`, `rotr` | The result is `specs.words.rotl32` / `rotr32`, for amounts from 1 to 31 | `rotr32_rotl32`, `rotl32_rotr32`: rotating there and back is the identity |
-| `compare::ct_eq` | `(result ≡ true) ↔ (a.now ≡ b.now)` | `same_iff`: the OR-of-XORs loop decides equality |
+| `compare::ct_eq` | `(result ≡ true) ↔ (a.now ≡ b.now)` | `same_iff`: OR-ing the XORs of the bytes decides equality |
 
 `demo/src/main.rt` runs all of them on known answers and returns the number of the first check that fails.
 Its `main` carries `ensures { result ≡ 0 }`: once the code-level proofs exist, the build itself shows that

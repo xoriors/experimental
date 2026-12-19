@@ -1,7 +1,7 @@
 -- FALSE: rotating left by `k` and right by `k + 1` gives the word back.
 --
 -- The proof is the one that `rotr32_rotl32` has. `grind` finds a bit where the two sides differ.
--- expect: NoProofFound
+-- expect: NoProofFound: the goal fails, where it asks for
 
 from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
 from Rattle.ciphers.specs.Words use IsWord, rotl32, rotr32

@@ -1,8 +1,8 @@
 //! Stream ciphers: XOR the message with a keystream, in place.
 //!
-//! All three functions meet one specification, `specs.stream.xor_with`, which takes the
-//! keystream as a function of the position. So the theorem that such a cipher is its own inverse
-//! is proved once, for every keystream, and each function here decrypts what it encrypts.
+//! The contracts of all three functions name one specification, `specs.stream.xor_with`, which
+//! takes the keystream as a function of the position. So the theorem that such a cipher is its own
+//! inverse is proved once, for every keystream, and it covers each function whose contract holds.
 
 use crate::xtea;
 

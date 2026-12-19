@@ -2,7 +2,7 @@
 --
 -- If `b` is not a 32-bit word, the subtraction on natural numbers stops at 0 and the word is lost.
 -- `omega` answers with the counterexample `a = 4294967295`, `b = 4294967297`.
--- expect: TacticRefused
+-- expect: TacticRefused: the goal fails, at
 
 from Prim.Native.Nat use ℕ
 from Rattle.ciphers.specs.Words use IsWord, add32, sub32

@@ -2,7 +2,7 @@
 --
 -- The proof is the one that `xor_with_involution` has. With the two keystreams out of step, the
 -- bytes no longer cancel, and the rewrite finds nothing to rewrite.
--- expect: RewriteNoOccurrence
+-- expect: RewriteNoOccurrence: no occurrence of the path's left endpoint in the goal
 
 from Prim.Native.Nat use suc, ℕ
 from Rattle.ciphers.specs.Stream use xor_with

@@ -23,8 +23,16 @@ work=${WORK:-$here/build}
 mkdir -p "$work"
 work=$(cd "$work" && pwd)
 
-# The pipeline keeps each step's result by name, so results of other sources have to go.
-sources=$( (echo "$RATTLE_REPO"; cd "$here" && find ciphers/src demo/src -name '*.rt' | sort | xargs sha256sum) | sha256sum)
+# The pipeline keeps each step's result by name, so results of other sources, of another Rattle or
+# of another antt have to go.
+sources=$( {
+  cd "$here"
+  find ciphers/src demo/src -name '*.rt' | sort | xargs sha256sum
+  sha256sum run-demo.sh "$antt"
+  echo "$RATTLE_REPO"
+  git -C "$RATTLE_REPO" rev-parse HEAD 2> /dev/null || true
+  git -C "$RATTLE_REPO" status --porcelain --untracked-files=no 2> /dev/null || true
+} | sha256sum)
 if [ "$(cat "$work/sources.sha256" 2> /dev/null)" != "$sources" ]; then
   rm -rf "$work/work" "$work/demo"
   echo "$sources" > "$work/sources.sha256"
@@ -52,7 +60,9 @@ status=0
 "$work/demo" || status=$?
 if [ "$status" = 0 ]; then
   echo "ok: the demo exited with status 0, so every known answer came out right"
-else
+elif [ "$status" -le 32 ]; then
   echo "FAILED: the demo exited with status $status, the number of the first check that failed"
+else
+  echo "FAILED: the demo exited with status $status, which is no check's number: it crashed"
 fi
 exit "$status"

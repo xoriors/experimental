@@ -15,3 +15,8 @@ if [ -z "$antt" ]; then
   echo "error: no antt. Build it with: (cd $RATTLE_REPO/antt && cargo build --release -p antt)" >&2
   exit 2
 fi
+# The scripts change folder before they call it, so a name or a relative path becomes a whole one.
+if ! antt=$(realpath -e "$(command -v "$antt")" 2> /dev/null) || [ ! -x "$antt" ]; then
+  echo "error: ANTT is not a program that can be run: ${ANTT:-}" >&2
+  exit 2
+fi

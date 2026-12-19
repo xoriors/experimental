@@ -19,7 +19,9 @@ set -euo pipefail
 here=$(dirname "$(realpath "$0")")
 source "$here/find-antt.sh"
 
-work=$(mktemp -d)
+# Under a relative TMPDIR, mktemp gives a relative folder. antt takes a cache folder only by a whole path,
+# and the trap runs after the `cd` below, so the path is made whole.
+work=$(realpath "$(mktemp -d)")
 trap 'rm -rf "$work"' EXIT
 # antt trusts its cache. This run's own starts empty, so every declaration is elaborated and checked here,
 # AnTT's own library included, and nothing is read from or left in ~/.cache/antt.

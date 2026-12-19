@@ -46,8 +46,10 @@ work=$(realpath "$work")
 # The pipeline keeps each step's result by name, so results of other sources, of another Rattle or
 # of another antt have to go. Everything that the build reads is hashed, with its path: these crates,
 # Rattle's sources and AnTT's library, and antt itself. Rattle's build/ only holds what is made from them.
+# -xtype f also takes a link to a file, which sha256sum reads through: many modules of AnTT's library are
+# links into antt/third_party. The files are put in the C locale's order, so the hash is the same under any locale.
 sources=$(find "$here/ciphers/src" "$here/demo/src" "$RATTLE_REPO/rattle" "$RATTLE_REPO/antt/lib" "$antt" \
-  -path "$RATTLE_REPO/rattle/build" -prune -o -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum)
+  -path "$RATTLE_REPO/rattle/build" -prune -o -xtype f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum)
 if [ "$(cat "$work/sources.sha256" 2> /dev/null)" != "$sources" ]; then
   # WORK may name a folder that holds something else, so only one that this script filled is emptied.
   if [ ! -f "$work/sources.sha256" ] && { [ -e "$work/work" ] || [ -e "$work/demo" ]; }; then
@@ -74,6 +76,15 @@ if [ ! -x "$work/demo" ]; then
     echo "FAILED: the build's log is $work/build.log" >&2
     exit 1
   fi
+fi
+
+# stage0.sh only reports an item that the reference front end refuses, such as a function with a type error,
+# and it fails just if the program needs that item. So an item of these crates that it passed over fails here.
+refused=$(grep -E '^skipped [0-9]+ (ciphers|demo)::' "$work/work/skipped" || [ $? = 1 ])
+if [ -n "$refused" ]; then
+  echo "$refused" >&2
+  echo "FAILED: the front end refused the items above, so they were not compiled" >&2
+  exit 1
 fi
 
 status=0

@@ -1,0 +1,223 @@
+-- What is proved about XTEA's specification.
+--
+--   decrypt_encrypt   decrypting a ciphertext gives the plaintext back, under every key
+--   encrypt_decrypt   and the other way around, so each key gives a permutation of the 2^64 blocks
+--   vector_*          the specification computes the published test vectors
+--
+-- None of this says that XTEA is hard to break. A cipher whose rounds did nothing would pass the
+-- first two as well. What they rule out is a cipher that loses the message.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌^◌
+from Rattle.ciphers.specs.Lemmas.Words use add32_sub32, add32_word, sub32_add32, sub32_word, xor_word
+from Rattle.ciphers.specs.Words use IsWord, add32, sub32
+from Rattle.ciphers.specs.Xtea use
+    IsState, State, decrypt, decrypt_round, decrypt_rounds, delta, encrypt, encrypt_round,
+    encrypt_rounds, final_sum, high_mask, low_mask, mix
+from std.List use List, [], ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- Every intermediate value is a 32-bit word
+
+pub mix_word : (v : ℕ) → IsWord (mix v)
+unfolding mix
+mix_word v = add32_word _ v
+
+pub low_mask_word : (key : List ℕ) (sum v : ℕ) → IsWord (low_mask key sum v)
+unfolding low_mask
+low_mask_word key sum v = xor_word _ _ (mix_word v) (add32_word _ _)
+
+pub high_mask_word : (key : List ℕ) (sum v : ℕ) → IsWord (high_mask key sum v)
+unfolding high_mask
+high_mask_word key sum v = xor_word _ _ (mix_word v) (add32_word _ _)
+
+pub encrypt_round_state : (key : List ℕ) (s : State) → IsState (encrypt_round key s)
+unfolding encrypt_round
+encrypt_round_state key s = (add32_word _ _, add32_word _ _, add32_word _ _)
+
+pub decrypt_round_state : (key : List ℕ) (s : State) → IsState (decrypt_round key s)
+unfolding decrypt_round
+decrypt_round_state key s = (sub32_word _ _, sub32_word _ _, sub32_word _ _)
+
+pub encrypt_rounds_state : (n : ℕ) (key : List ℕ) (s : State) → IsState s → IsState (encrypt_rounds n key s)
+unfolding encrypt_rounds
+encrypt_rounds_state zero key s h = h
+encrypt_rounds_state (suc n) key s h = encrypt_round_state key (encrypt_rounds n key s)
+
+pub decrypt_rounds_state : (n : ℕ) (key : List ℕ) (s : State) → IsState s → IsState (decrypt_rounds n key s)
+unfolding decrypt_rounds
+decrypt_rounds_state zero key s h = h
+decrypt_rounds_state (suc n) key s h = decrypt_round_state key (decrypt_rounds n key s)
+
+-- ---- One round
+
+-- A round of decryption undoes a round of encryption. The masks are never inverted: decryption
+-- computes the same mask again from the half that the round left alone, and subtracts it.
+pub decrypt_encrypt_round : (key : List ℕ) (s : State) → IsState s → decrypt_round key (encrypt_round key s) ≡ s
+unfolding encrypt_round decrypt_round
+decrypt_encrypt_round key s h =
+    let low = low_mask key s.2 s.1 in
+    let sum = add32 s.2 delta in
+    let v0 = add32 s.0 low in
+    let high = high_mask key sum v0 in
+    let e1 : sub32 (add32 s.1 high) high ≡ s.1 = sub32_add32 s.1 high h.1 (high_mask_word key sum v0) in
+    let e2 : sub32 sum delta ≡ s.2 = sub32_add32 s.2 delta h.2 omega in
+    let e3 : sub32 v0 low ≡ s.0 = sub32_add32 s.0 low h.0 (low_mask_word key s.2 s.1) in
+    rw (e1, e2, e3) refl
+
+-- The same, the other way around.
+pub encrypt_decrypt_round : (key : List ℕ) (s : State) → IsState s → encrypt_round key (decrypt_round key s) ≡ s
+unfolding encrypt_round decrypt_round
+encrypt_decrypt_round key s h =
+    let high = high_mask key s.2 s.0 in
+    let sum = sub32 s.2 delta in
+    let v1 = sub32 s.1 high in
+    let low = low_mask key sum v1 in
+    let e1 : add32 (sub32 s.0 low) low ≡ s.0 = add32_sub32 s.0 low h.0 (low_mask_word key sum v1) in
+    let e2 : add32 sum delta ≡ s.2 = add32_sub32 s.2 delta h.2 omega in
+    let e3 : add32 v1 high ≡ s.1 = add32_sub32 s.1 high h.1 (high_mask_word key s.2 s.0) in
+    rw (e1, e2, e3) refl
+
+-- ---- All the rounds
+
+-- `n + 1` rounds are one round and then `n` more. The definitions put the new round last, which is
+-- how a loop runs, so the inverse needs it moved to the front.
+pub decrypt_rounds_shift :
+    (n : ℕ) (key : List ℕ) (s : State) → decrypt_rounds (suc n) key s ≡ decrypt_rounds n key (decrypt_round key s)
+unfolding decrypt_rounds
+decrypt_rounds_shift zero key s = refl
+decrypt_rounds_shift (suc n) key s = ap (decrypt_round key) (decrypt_rounds_shift n key s)
+
+pub encrypt_rounds_shift :
+    (n : ℕ) (key : List ℕ) (s : State) → encrypt_rounds (suc n) key s ≡ encrypt_rounds n key (encrypt_round key s)
+unfolding encrypt_rounds
+encrypt_rounds_shift zero key s = refl
+encrypt_rounds_shift (suc n) key s = ap (encrypt_round key) (encrypt_rounds_shift n key s)
+
+-- Any number of rounds can be undone, by induction on that number.
+pub decrypt_encrypt_rounds :
+    (n : ℕ) (key : List ℕ) (s : State) → IsState s → decrypt_rounds n key (encrypt_rounds n key s) ≡ s
+unfolding encrypt_rounds decrypt_rounds
+decrypt_encrypt_rounds zero key s h = refl
+decrypt_encrypt_rounds (suc n) key s h =
+    let before = encrypt_rounds n key s in
+    decrypt_rounds_shift n key (encrypt_round key before)
+      ∙ ap (decrypt_rounds n key) (decrypt_encrypt_round key before (encrypt_rounds_state n key s h))
+      ∙ decrypt_encrypt_rounds n key s h
+
+pub encrypt_decrypt_rounds :
+    (n : ℕ) (key : List ℕ) (s : State) → IsState s → encrypt_rounds n key (decrypt_rounds n key s) ≡ s
+unfolding encrypt_rounds decrypt_rounds
+encrypt_decrypt_rounds zero key s h = refl
+encrypt_decrypt_rounds (suc n) key s h =
+    let before = decrypt_rounds n key s in
+    encrypt_rounds_shift n key (decrypt_round key before)
+      ∙ ap (encrypt_rounds n key) (encrypt_decrypt_round key before (decrypt_rounds_state n key s h))
+      ∙ encrypt_decrypt_rounds n key s h
+
+-- ---- The running sum
+
+-- The sum doesn't depend on the block or the key: after `n` rounds it has grown by `n * delta`.
+pub encrypt_rounds_sum :
+    (n : ℕ) (key : List ℕ) (s : State) → IsWord s.2 → (encrypt_rounds n key s).2 ≡ (s.2 + n * delta) % 2 ^ 32
+unfolding encrypt_rounds encrypt_round
+encrypt_rounds_sum zero key s h = omega
+encrypt_rounds_sum (suc n) key s h = omega (encrypt_rounds_sum n key s h)
+
+pub decrypt_rounds_sum :
+    (n : ℕ) (key : List ℕ) (s : State) → IsWord s.2 →
+    (decrypt_rounds n key s).2 ≡ (s.2 + n * (2 ^ 32 - delta)) % 2 ^ 32
+unfolding decrypt_rounds decrypt_round
+decrypt_rounds_sum zero key s h = omega
+decrypt_rounds_sum (suc n) key s h = omega (decrypt_rounds_sum n key s h)
+
+-- ---- The cipher
+
+-- Decryption starts from `final_sum`, so it is only right if encryption ends there.
+pub encrypt_ends_at_final_sum : (key : List ℕ) (v0 v1 : ℕ) → (encrypt_rounds 32 key (v0, v1, 0)).2 ≡ final_sum
+encrypt_ends_at_final_sum key v0 v1 = encrypt_rounds_sum 32 key (v0, v1, 0) omega
+
+pub decrypt_ends_at_zero : (key : List ℕ) (v0 v1 : ℕ) → (decrypt_rounds 32 key (v0, v1, final_sum)).2 ≡ 0
+decrypt_ends_at_zero key v0 v1 = decrypt_rounds_sum 32 key (v0, v1, final_sum) omega
+
+-- **Decrypting a ciphertext gives the plaintext back**, for every key and every block.
+pub decrypt_encrypt :
+    (key : List ℕ) (v0 v1 : ℕ) → IsWord v0 → IsWord v1 →
+    let c = encrypt key v0 v1 in decrypt key c.0 c.1 ≡ (v0, v1)
+unfolding encrypt decrypt
+decrypt_encrypt key v0 v1 p q =
+    let s : State = encrypt_rounds 32 key (v0, v1, 0) in
+    let back : decrypt_rounds 32 key (s.0, s.1, final_sum) ≡ (v0, v1, 0) =
+        ap (λ sum. decrypt_rounds 32 key (s.0, s.1, sum)) (sym (encrypt_ends_at_final_sum key v0 v1))
+          ∙ decrypt_encrypt_rounds 32 key (v0, v1, 0) (p, q, omega) in
+    ap (λ t. (t.0, t.1)) back
+
+-- **Encrypting a decrypted block gives the block back.** With the theorem above, encryption under
+-- a fixed key is a bijection: no two plaintexts share a ciphertext, and every block is a ciphertext.
+pub encrypt_decrypt :
+    (key : List ℕ) (v0 v1 : ℕ) → IsWord v0 → IsWord v1 →
+    let m = decrypt key v0 v1 in encrypt key m.0 m.1 ≡ (v0, v1)
+unfolding encrypt decrypt
+encrypt_decrypt key v0 v1 p q =
+    let s : State = decrypt_rounds 32 key (v0, v1, final_sum) in
+    let back : encrypt_rounds 32 key (s.0, s.1, 0) ≡ (v0, v1, final_sum) =
+        ap (λ sum. encrypt_rounds 32 key (s.0, s.1, sum)) (sym (decrypt_ends_at_zero key v0 v1))
+          ∙ encrypt_decrypt_rounds 32 key (v0, v1, final_sum) (p, q, omega) in
+    ap (λ t. (t.0, t.1)) back
+
+-- The ciphertext is a pair of 32-bit words, so it fits the type that the code returns.
+pub encrypt_words : (key : List ℕ) (v0 v1 : ℕ) → IsWord (encrypt key v0 v1).0 × IsWord (encrypt key v0 v1).1
+unfolding encrypt encrypt_rounds
+encrypt_words key v0 v1 =
+    let h = encrypt_round_state key (encrypt_rounds 31 key (v0, v1, 0)) in (h.0, h.1)
+
+pub decrypt_words : (key : List ℕ) (v0 v1 : ℕ) → IsWord (decrypt key v0 v1).0 × IsWord (decrypt key v0 v1).1
+unfolding decrypt decrypt_rounds
+decrypt_words key v0 v1 =
+    let h = decrypt_round_state key (decrypt_rounds 31 key (v0, v1, final_sum)) in (h.0, h.1)
+
+-- ---- Known answers
+
+-- The specification is XTEA and not some other invertible function: it computes the test vectors
+-- that other implementations publish. `refl` makes the checker run all 32 rounds.
+
+abbrev test_key : List ℕ
+test_key = 66051 ∷ 67438087 ∷ 134810123 ∷ 202182159 ∷ []
+
+abbrev zero_key : List ℕ
+zero_key = 0 ∷ 0 ∷ 0 ∷ 0 ∷ []
+
+-- key 00010203 04050607 08090a0b 0c0d0e0f, block 41424344 45464748, gives 497df3d0 72612cb5
+pub vector_1 : encrypt test_key 1094861636 1162233672 ≡ (1232991184, 1918971061)
+unfolding encrypt encrypt_rounds encrypt_round low_mask high_mask mix
+vector_1 = refl
+
+
+-- key 00010203 04050607 08090a0b 0c0d0e0f, block 41414141 41414141, gives e78f2d13 744341d8
+pub vector_2 : encrypt test_key 1094795585 1094795585 ≡ (3884920083, 1950564824)
+unfolding encrypt encrypt_rounds encrypt_round low_mask high_mask mix
+vector_2 = refl
+
+-- key 00010203 04050607 08090a0b 0c0d0e0f, block 5a5b6e27 8948d77f, gives 41414141 41414141
+pub vector_3 : encrypt test_key 1515941415 2303252351 ≡ (1094795585, 1094795585)
+unfolding encrypt encrypt_rounds encrypt_round low_mask high_mask mix
+vector_3 = refl
+
+-- key 00000000 00000000 00000000 00000000, block 41424344 45464748, gives a0390589 f8b8efa5
+pub vector_4 : encrypt zero_key 1094861636 1162233672 ≡ (2688091529, 4172869541)
+unfolding encrypt encrypt_rounds encrypt_round low_mask high_mask mix
+vector_4 = refl
+
+-- key 00000000 00000000 00000000 00000000, block 41414141 41414141, gives ed23375a 821a8c2d
+pub vector_5 : encrypt zero_key 1094795585 1094795585 ≡ (3978508122, 2182777901)
+unfolding encrypt encrypt_rounds encrypt_round low_mask high_mask mix
+vector_5 = refl
+
+-- key 00000000 00000000 00000000 00000000, block 70e1225d 6e4e7655, gives 41414141 41414141
+pub vector_6 : encrypt zero_key 1893802589 1850635861 ≡ (1094795585, 1094795585)
+unfolding encrypt encrypt_rounds encrypt_round low_mask high_mask mix
+vector_6 = refl
+
+-- Decryption computes too, here on the first vector's ciphertext.
+pub vector_1_back : decrypt test_key 1232991184 1918971061 ≡ (1094861636, 1162233672)
+unfolding decrypt decrypt_rounds decrypt_round low_mask high_mask mix
+vector_1_back = refl

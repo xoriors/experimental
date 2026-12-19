@@ -1,0 +1,12 @@
+-- FALSE: rotating left by `k` and right by `k + 1` gives the word back.
+--
+-- The proof is the one that `rotr32_rotl32` has. `grind` finds a bit where the two sides differ.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
+from Rattle.ciphers.specs.Words use IsWord, rotl32, rotr32
+from native.Bits use digit_laws, eq_of_test_bit-eq, test_bit_of_lt-two-pow
+from std.Path use ◌≡◌
+
+pub rotr32_rotl32 : (x k : ℕ) → IsWord x → 0 < k → k < 31 → rotr32 (rotl32 x k) (k + 1) ≡ x
+rotr32_rotl32 x k word low high =
+    eq_of_test_bit-eq _ _ λ i. simp digit_laws (grind (test_bit_of_lt-two-pow 32 x))

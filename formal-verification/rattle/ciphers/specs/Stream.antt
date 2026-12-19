@@ -1,0 +1,36 @@
+-- Stream ciphers: XOR each byte of a message with the byte of a keystream at the same position.
+--
+-- `xor_with stream start message` is the whole family at once. `stream` is *any* function from a
+-- position to a keystream byte, so the one-time pad, a repeating key and counter mode are all
+-- instances, and one theorem (`Lemmas.Stream.xor_with_involution`) covers the three.
+
+from Prim.Native.Nat use bit_xor, suc, ℕ, ◌%◌, ◌*◌, ◌-◌, ◌/◌, ◌^◌
+from native.Bool use ltb
+from std.Bool use cond
+from Rattle.ciphers.specs.Xtea use encrypt
+from native.List use get_or, length
+from std.List use List, [], ◌∷◌
+
+abbrev pub xor_with : (ℕ → ℕ) → ℕ → List ℕ → List ℕ
+xor_with stream start [] = []
+xor_with stream start (byte ∷ rest) = bit_xor byte (stream start) ∷ xor_with stream (suc start) rest
+
+-- A one-time pad, or any keystream that is held in memory: byte `i` of the pad.
+-- Past the end of the pad it is 0, which leaves the message as it was.
+abbrev pub pad_stream : List ℕ → ℕ → ℕ
+pad_stream pad i = get_or pad i 0
+
+-- A repeating key, as in the Vigenère cipher.
+abbrev pub repeating_stream : List ℕ → ℕ → ℕ
+repeating_stream key i = get_or key (i % length key) 0
+
+-- Byte `i` of a 32-bit word, the highest first.
+abbrev pub byte_of : ℕ → ℕ → ℕ
+byte_of word i = word / 2 ^ (8 * (3 - i)) % 256
+
+-- Counter mode over XTEA: block `n` of the keystream is the encryption of (nonce, n),
+-- and its eight bytes are the two words, highest byte first.
+abbrev pub ctr_stream : List ℕ → ℕ → ℕ → ℕ
+ctr_stream key nonce i =
+    let block = encrypt key nonce (i / 8 % 2 ^ 32) in
+    cond (ltb (i % 8) 4) (byte_of block.0 (i % 8)) (byte_of block.1 (i % 8 - 4))

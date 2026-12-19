@@ -1,0 +1,87 @@
+//! XTEA: a 64-bit block cipher with a 128-bit key (Needham and Wheeler, 1997).
+//!
+//! The code is the textbook loop. What Rattle adds is in the clauses: each function is proved to
+//! compute the function of the same name in `specs/Xtea.antt`, and that file's theorems then
+//! hold of the machine code. The strongest one is on [`round_trip`].
+//!
+//! XTEA is here because it is small and real, with published test vectors. It is not a cipher to
+//! protect anything with today: its block is 64 bits, and it has related-key weaknesses.
+
+/// How many rounds the cipher runs. Each round changes both halves of the block.
+pub const ROUNDS: u32 = 32;
+
+/// The golden ratio's fraction, times 2^32. Adding it each round makes the rounds differ.
+const DELTA: u32 = 0x9E37_79B9;
+
+/// `ROUNDS * DELTA`, as a 32-bit word: where the sum ends, and so where decryption starts.
+const FINAL_SUM: u32 = 0xC6EF_3720;
+
+/// `((v << 4) ^ (v >> 5)) + v`. The shifts need no proof by hand: 4 and 5 are below 32.
+#[inline]
+fn mix(v: u32) -> u32
+    ensures { result ≡ specs.xtea.mix v }
+{
+    ((v << 4) ^ (v >> 5)).wrapping_add(v)
+}
+
+/// The mask of a round's first half. `sum & 3` is below 4, so the index needs no bounds check.
+#[inline]
+fn low_mask(key: &[u32; 4], sum: u32, v: u32) -> u32
+    ensures { result ≡ specs.xtea.low_mask key.now sum v }
+{
+    mix(v) ^ sum.wrapping_add(key[(sum & 3) as usize])
+}
+
+/// The mask of a round's second half, which picks its key word by two other bits of the sum.
+#[inline]
+fn high_mask(key: &[u32; 4], sum: u32, v: u32) -> u32
+    ensures { result ≡ specs.xtea.high_mask key.now sum v }
+{
+    mix(v) ^ sum.wrapping_add(key[((sum >> 11) & 3) as usize])
+}
+
+/// Encrypts the block `(v0, v1)` under `key`.
+pub fn encrypt_block(key: &[u32; 4], v0: u32, v1: u32) -> (u32, u32)
+    ensures { result ≡ specs.xtea.encrypt key.now v0 v1 }
+{
+    let mut left = v0;
+    let mut right = v1;
+    let mut sum: u32 = 0;
+    let mut round = 0;
+    while round < ROUNDS {
+        left = left.wrapping_add(low_mask(key, sum, right));
+        sum = sum.wrapping_add(DELTA);
+        right = right.wrapping_add(high_mask(key, sum, left));
+        round += 1;
+    }
+    (left, right)
+}
+
+/// Decrypts the block `(v0, v1)` under `key`.
+pub fn decrypt_block(key: &[u32; 4], v0: u32, v1: u32) -> (u32, u32)
+    ensures { result ≡ specs.xtea.decrypt key.now v0 v1 }
+{
+    let mut left = v0;
+    let mut right = v1;
+    let mut sum = FINAL_SUM;
+    let mut round = 0;
+    while round < ROUNDS {
+        right = right.wrapping_sub(high_mask(key, sum, left));
+        sum = sum.wrapping_sub(DELTA);
+        left = left.wrapping_sub(low_mask(key, sum, right));
+        round += 1;
+    }
+    (left, right)
+}
+
+/// Encrypts a block and decrypts it again.
+///
+/// The contract doesn't mention XTEA: for every key and every block, the result is the block.
+/// Its proof is one call to the theorem `decrypt_encrypt` of `specs/Lemmas/Xtea`, so that
+/// theorem is now a fact about this function's machine code.
+pub fn round_trip(key: &[u32; 4], v0: u32, v1: u32) -> (u32, u32)
+    ensures { result ≡ (v0, v1) }
+{
+    let (c0, c1) = encrypt_block(key, v0, v1);
+    decrypt_block(key, c0, c1)
+}

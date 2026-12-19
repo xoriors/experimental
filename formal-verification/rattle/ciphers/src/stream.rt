@@ -1,0 +1,74 @@
+//! Stream ciphers: XOR the message with a keystream, in place.
+//!
+//! All three functions meet one specification, `specs.stream.xor_with`, which takes the
+//! keystream as a function of the position. So the theorem that such a cipher is its own inverse
+//! is proved once, for every keystream, and each function here decrypts what it encrypts.
+
+use crate::xtea;
+
+/// XORs `data` with the start of `pad`: a one-time pad if `pad` is random and never used again.
+pub fn xor_pad(data: &mut [u8], pad: &[u8])
+    requires { length data.old ≤ length pad.now }
+    ensures { data.new ≡ specs.stream.xor_with (specs.stream.pad_stream pad.now) 0 data.old }
+{
+    let len = data.len();
+    let mut i = 0;
+    while i < len {
+        data[i] ^= pad[i];
+        i += 1;
+    }
+}
+
+/// XORs `data` with `key`, repeated as often as needed. This is the Vigenère cipher on bytes,
+/// and it is easy to break. The proof is the same as for a one-time pad, which is the point:
+/// a round trip says nothing about secrecy.
+pub fn xor_repeating(data: &mut [u8], key: &[u8])
+    requires { 0 < length key.now }
+    ensures { data.new ≡ specs.stream.xor_with (specs.stream.repeating_stream key.now) 0 data.old }
+{
+    let len = data.len();
+    let period = key.len();
+    let mut i = 0;
+    while i < len {
+        data[i] ^= key[i % period];
+        i += 1;
+    }
+}
+
+/// Byte `j` of a keystream block, counting from the highest byte of its first word.
+#[inline]
+fn keystream_byte(block: (u32, u32), j: usize) -> u8
+    requires { j < 8 }
+    ensures {
+        result ≡ cond (ltb j 4) (specs.stream.byte_of block.0 j) (specs.stream.byte_of block.1 (j - 4))
+    }
+{
+    if j < 4 {
+        ((block.0 >> (8 * (3 - j as u32))) % 256) as u8
+    } else {
+        ((block.1 >> (8 * (7 - j as u32))) % 256) as u8
+    }
+}
+
+/// XTEA in counter mode: block `n` of the keystream is the encryption of `(nonce, n)`.
+///
+/// The counter wraps after 2^32 blocks, as the specification's does, so there is nothing to
+/// require of the length. A caller must still never use a nonce twice under one key:
+/// `two_time_pad` in `specs/Lemmas/Stream` proves what that would leak.
+pub fn xtea_ctr(key: &[u32; 4], nonce: u32, data: &mut [u8])
+    ensures { data.new ≡ specs.stream.xor_with (specs.stream.ctr_stream key.now nonce) 0 data.old }
+{
+    let len = data.len();
+    let mut block = (0, 0);
+    let mut counter: u32 = 0;
+    let mut i = 0;
+    while i < len {
+        let j = i % 8;
+        if j == 0 {
+            block = xtea::encrypt_block(key, nonce, counter);
+            counter = counter.wrapping_add(1);
+        }
+        data[i] ^= keystream_byte(block, j);
+        i += 1;
+    }
+}

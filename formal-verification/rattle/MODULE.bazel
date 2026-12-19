@@ -1,0 +1,12 @@
+"""Rattle crates in a Bazel module of their own, as Rattle's `tests/outside` shows.
+
+Rattle has no package registry: a build needs a checkout of https://github.com/anthropics/rattle
+with its compiler bootstrapped (`rattle/README.md` there). The path below assumes that checkout
+is beside this repository. Change it to yours.
+"""
+
+bazel_dep(name = "rattle")
+local_path_override(
+    module_name = "rattle",
+    path = "../../../rattle/rattle",
+)

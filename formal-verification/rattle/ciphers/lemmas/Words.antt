@@ -1,0 +1,33 @@
+-- Laws of 32-bit arithmetic. Wrapping addition and subtraction undo each other, which is why an
+-- add-rotate-xor cipher can be run backward.
+
+from Prim.Native.Nat use bit_xor, ℕ, ◌<◌
+from Rattle.ciphers.specs.Words use IsWord, add32, rotl32, rotr32, sub32
+from native.Bits use bit_xor-lt-two-pow, digit_laws, eq_of_test_bit-eq, test_bit_of_lt-two-pow
+from std.Path use ◌≡◌
+
+pub add32_word : (a b : ℕ) → IsWord (add32 a b)
+add32_word a b = omega
+
+pub sub32_word : (a b : ℕ) → IsWord (sub32 a b)
+sub32_word a b = omega
+
+pub xor_word : (a b : ℕ) → IsWord a → IsWord b → IsWord (bit_xor a b)
+xor_word a b p q = bit_xor-lt-two-pow 32 a b p q
+
+-- Subtracting what was added gives the word back, even when the sum wrapped around.
+pub sub32_add32 : (a b : ℕ) → IsWord a → IsWord b → sub32 (add32 a b) b ≡ a
+sub32_add32 a b p q = omega
+
+pub add32_sub32 : (a b : ℕ) → IsWord a → IsWord b → add32 (sub32 a b) b ≡ a
+add32_sub32 a b p q = omega
+
+-- Rotating left and then right by the same amount gives the word back: no bit is lost, which a
+-- plain shift can't say. Two numbers are equal if all their bits are, so this goes bit by bit.
+pub rotr32_rotl32 : (x k : ℕ) → IsWord x → 0 < k → k < 32 → rotr32 (rotl32 x k) k ≡ x
+rotr32_rotl32 x k word low high =
+    eq_of_test_bit-eq _ _ λ i. simp digit_laws (grind (test_bit_of_lt-two-pow 32 x))
+
+pub rotl32_rotr32 : (x k : ℕ) → IsWord x → 0 < k → k < 32 → rotl32 (rotr32 x k) k ≡ x
+rotl32_rotr32 x k word low high =
+    eq_of_test_bit-eq _ _ λ i. simp digit_laws (grind (test_bit_of_lt-two-pow 32 x))

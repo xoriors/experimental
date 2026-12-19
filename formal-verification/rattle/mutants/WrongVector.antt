@@ -1,0 +1,15 @@
+-- FALSE: the first test vector, with the last bit of the ciphertext flipped.
+--
+-- `refl` makes the checker run the 32 rounds, and the result is not what this claims.
+
+from Prim.Native.Nat use ℕ
+from Rattle.ciphers.specs.Xtea use encrypt, encrypt_round, encrypt_rounds, high_mask, low_mask, mix
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+abbrev test_key : List ℕ
+test_key = 66051 ∷ 67438087 ∷ 134810123 ∷ 202182159 ∷ []
+
+pub vector_1 : encrypt test_key 1094861636 1162233672 ≡ (1232991184, 1918971060)
+unfolding encrypt encrypt_rounds encrypt_round low_mask high_mask mix
+vector_1 = refl

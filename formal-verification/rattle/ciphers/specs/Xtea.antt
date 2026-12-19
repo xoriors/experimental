@@ -1,0 +1,78 @@
+-- XTEA (Needham and Wheeler, 1997): a 64-bit block cipher with a 128-bit key and 32 rounds.
+-- This file is the whole specification of the cipher, as arithmetic on natural numbers.
+--
+-- A block is two 32-bit words. Each round adds a key-dependent mask to one word, then to the other:
+--
+--     v0 += (((v1 << 4) ^ (v1 >> 5)) + v1) ^ (sum + key[sum & 3]);
+--     sum += delta;
+--     v1 += (((v0 << 4) ^ (v0 >> 5)) + v0) ^ (sum + key[(sum >> 11) & 3]);
+--
+-- Decryption runs the same steps backward, with subtraction. Nothing here says that it undoes
+-- encryption: that is `Lemmas.Xtea.decrypt_encrypt`, which is proved.
+
+from Prim.Native.Nat use bit_and, bit_xor, suc, zero, ℕ
+from Rattle.ciphers.specs.Words use IsWord, add32, shl32, shr, sub32
+from native.List use get_or
+from std.List use List
+
+-- 0x9E3779B9, the golden ratio's fraction times 2^32
+abbrev pub delta : ℕ
+delta = 2654435769
+
+-- 0xC6EF3720, which is `32 * delta` in a 32-bit word: the value of `sum` after the last round
+abbrev pub final_sum : ℕ
+final_sum = 3337565984
+
+-- A key is four words. A missing one counts as 0.
+abbrev pub key_word : List ℕ → ℕ → ℕ
+key_word key i = get_or key i 0
+
+-- `((v << 4) ^ (v >> 5)) + v`
+unfoldable pub mix : ℕ → ℕ
+mix v = add32 (bit_xor (shl32 v 4) (shr v 5)) v
+
+-- The mask of a round's first half, which picks its key word by `sum & 3`
+unfoldable pub low_mask : List ℕ → ℕ → ℕ → ℕ
+low_mask key sum v = bit_xor (mix v) (add32 sum (key_word key (bit_and sum 3)))
+
+-- The mask of a round's second half, which picks its key word by `(sum >> 11) & 3`
+unfoldable pub high_mask : List ℕ → ℕ → ℕ → ℕ
+high_mask key sum v = bit_xor (mix v) (add32 sum (key_word key (bit_and (shr sum 11) 3)))
+
+-- The two halves of the block, and the running sum
+abbrev pub State : Type 0
+State = ℕ × ℕ × ℕ
+
+abbrev pub IsState : State → Type 0
+IsState s = IsWord s.0 × IsWord s.1 × IsWord s.2
+
+unfoldable pub encrypt_round : List ℕ → State → State
+encrypt_round key s =
+    let v0 = add32 s.0 (low_mask key s.2 s.1) in
+    let sum = add32 s.2 delta in
+    let v1 = add32 s.1 (high_mask key sum v0) in
+    (v0, v1, sum)
+
+unfoldable pub decrypt_round : List ℕ → State → State
+decrypt_round key s =
+    let v1 = sub32 s.1 (high_mask key s.2 s.0) in
+    let sum = sub32 s.2 delta in
+    let v0 = sub32 s.0 (low_mask key sum v1) in
+    (v0, v1, sum)
+
+-- The state after `n` rounds
+unfoldable pub encrypt_rounds : ℕ → List ℕ → State → State
+encrypt_rounds zero key s = s
+encrypt_rounds (suc n) key s = encrypt_round key (encrypt_rounds n key s)
+
+unfoldable pub decrypt_rounds : ℕ → List ℕ → State → State
+decrypt_rounds zero key s = s
+decrypt_rounds (suc n) key s = decrypt_round key (decrypt_rounds n key s)
+
+-- The cipher: 32 rounds from a sum of 0
+unfoldable pub encrypt : List ℕ → ℕ → ℕ → ℕ × ℕ
+encrypt key v0 v1 = let s = encrypt_rounds 32 key (v0, v1, 0) in (s.0, s.1)
+
+-- Its inverse: 32 rounds backward from the sum that encryption ends with
+unfoldable pub decrypt : List ℕ → ℕ → ℕ → ℕ × ℕ
+decrypt key v0 v1 = let s = decrypt_rounds 32 key (v0, v1, final_sum) in (s.0, s.1)

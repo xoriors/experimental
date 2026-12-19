@@ -1,0 +1,6 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+# Only `core` is below this crate, so it has no `deps`.
+rattle_library(
+    name = "ciphers",
+)

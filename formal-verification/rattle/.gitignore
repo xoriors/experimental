@@ -2,3 +2,5 @@ bazel-*
 /build/
 /MODULE.bazel.lock
 /user.bazelrc
+# The root .gitignore leaves Cargo.lock out. This one pins what the Rust copy's build script is built from.
+!/rust/Cargo.lock

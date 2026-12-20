@@ -1,0 +1,12 @@
+[package]
+name = "ciphers"
+version = "0.1.0"
+# Rattle follows the rules of this edition, for example on when a temporary value is dropped.
+edition = "2024"
+publish = false
+description = "The Rust copy of the Rattle crate in ../ciphers. Its src/ is generated: see ../to-rust.sh."
+license = "Apache-2.0"
+
+[build-dependencies]
+# For build.rs, which compares the hashes in each Rust copy with the files as they are now.
+sha2 = "0.10"

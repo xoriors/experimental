@@ -1,0 +1,5 @@
+# rust/build.rs compares the SHA-256 of each .rt file's bytes with the hash in its Rust copy, and
+# to-rust.sh --check compares the copies byte for byte. A checkout that turned LF into CRLF, as Git
+# for Windows does by default, would fail both. The converter refuses a carriage return in a .rt file.
+*.rt text eol=lf
+*.rs text eol=lf

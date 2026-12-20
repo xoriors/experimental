@@ -326,6 +326,19 @@ class Sync(unittest.TestCase):
                 rt2rs.sync(self.root / "rattle", self.root / "rust", check=False)
         self.assertTrue((self.root / "rust" / "deep" / "inner.rs").is_file())
 
+    def test_a_source_that_cannot_be_looked_at_is_an_error_and_not_gone(self):
+        # A link to itself is no file to `Path.is_file`. Taken for gone, its copy would be removed.
+        self.run_script()
+        inner = self.root / "rattle" / "deep" / "inner.rt"
+        inner.unlink()
+        try:
+            inner.symlink_to(inner)
+        except (OSError, NotImplementedError):
+            self.skipTest("no symbolic links here")
+        result = self.run_script()
+        self.assertEqual(result.returncode, 1, msg=result.stdout)
+        self.assertTrue((self.root / "rust" / "deep" / "inner.rs").is_file())
+
     def test_a_link_to_a_folder_is_not_followed(self):
         try:
             (self.root / "rattle" / "linked").symlink_to(self.root / "rattle" / "deep", target_is_directory=True)

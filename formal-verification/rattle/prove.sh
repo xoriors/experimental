@@ -70,21 +70,27 @@ threads=${THREADS:-$(nproc)}
 case $here$out$repo in
   *[[:cntrl:]]*) echo "error: a path here has a control character, such as a tab or a newline" >&2; exit 2 ;;
 esac
-# What the script keeps is removed when the compiler changes, so it has to be in a folder of the script's own.
-if [ -d "$out" ] && [ ! -f "$out/key" ] && [ -n "$(ls -A "$out")" ]; then
-  echo "error: $out is not empty and was not made by this script. Set PROOFS to a new folder." >&2
-  exit 2
-fi
-mkdir -p "$out"
 cd "$repo"
 
 # Every run writes the logic's call table into the checkout's build/ and reads it until the end, so
 # two runs on one checkout would spoil each other, even with a PROOFS each. The second one waits.
+# A checkout whose compiler was built elsewhere has no build/ yet.
+mkdir -p build
 exec 9> build/prove.lock
 if ! flock -n 9; then
   echo "waiting for another run of this script on $repo"
   flock 9
 fi
+
+# What the script keeps is removed when the compiler changes, so it has to be in a folder of the script's own.
+# `key` marks the folder as that. It is there from the start, empty, so that a run that was stopped early
+# leaves a folder that the next run takes.
+if [ -d "$out" ] && [ ! -f "$out/key" ] && [ -n "$(ls -A "$out")" ]; then
+  echo "error: $out is not empty and was not made by this script. Set PROOFS to a new folder." >&2
+  exit 2
+fi
+mkdir -p "$out"
+[ -f "$out/key" ] || : > "$out/key"
 
 step() { echo "== $*"; }
 

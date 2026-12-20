@@ -461,7 +461,8 @@ changes makes the code, a contract or the demo wrong, and on a scratch copy `pro
 | The demo expecting counter mode to leave the message as it was | `stream_checks`' `ensures` |
 | `loop {}` as the body of the demo's `main` | The loop's goals: it has no measure that shrinks. Without `#![total]` on the crate, this one passes. |
 
-**To change the code.** `.rt` files, their proofs and their Rust copies change together:
+**To change the code.** `.rt` files, their proofs and their Rust copies change together. The scripts are
+in this folder, and `prove.sh` needs `RATTLE_REPO`, as in [Running it](#running-it):
 
 1. Edit the `.rt` file, and its contract if what it promises changes.
 2. Run `./prove.sh`. A new goal that nothing answers is printed with the facts that it may use, and with

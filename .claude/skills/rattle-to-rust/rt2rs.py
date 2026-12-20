@@ -37,6 +37,7 @@ import bisect
 import hashlib
 import os
 import re
+import stat
 import sys
 import textwrap
 from pathlib import Path
@@ -396,9 +397,20 @@ def files_below(folder, suffix):
     found = []
     for parent, _, names in os.walk(folder, onerror=refuse):
         found += [Path(parent, name) for name in names if name.endswith(suffix)]
-    # Files only, as in the Rust project's build script. An editor's lock such as Emacs's `.#NAME.rt`
-    # is a link to nothing, and is there for as long as a buffer has unsaved changes.
-    return sorted(path for path in found if path.is_file())
+    return sorted(path for path in found if is_file(path))
+
+
+def is_file(path):
+    """Whether the path is a file, as the Rust project's build script asks it.
+
+    A link to nothing is not one: an editor's lock such as Emacs's `.#NAME.rt` is there for as long as
+    a buffer has unsaved changes. Anything else that keeps the path from being looked at, such as a
+    link to itself, is an error, where `Path.is_file` would say no and the file's copy would be removed.
+    """
+    try:
+        return stat.S_ISREG(path.stat().st_mode)
+    except FileNotFoundError:
+        return False
 
 
 def sync(rattle, rust, check):

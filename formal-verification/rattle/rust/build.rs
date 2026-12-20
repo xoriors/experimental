@@ -11,6 +11,7 @@
 
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
+use std::io::ErrorKind;
 use std::{env, fs, process};
 
 /// Each folder of Rattle files, with the folder of its Rust copies. Both are relative to this crate.
@@ -28,18 +29,40 @@ const COPY_HASH: &str = "// copy-sha256: ";
 /// the converter doesn't follow one either, so it makes no copies of what lies behind it. A link to
 /// nothing is no file, here and in the converter: Emacs leaves one, `.#NAME.rt`, beside a file with
 /// unsaved changes.
-fn files(folder: &Path, extension: &str) -> Vec<PathBuf> {
+///
+/// A folder that can't be listed is a problem, and not an empty folder: its files would go unchecked.
+/// Only `folder` itself may be missing, which the callers report in their own words.
+fn files(folder: &Path, extension: &str, problems: &mut Vec<String>) -> Vec<PathBuf> {
     let mut found = Vec::new();
     let mut folders = vec![folder.to_path_buf()];
     while let Some(next) = folders.pop() {
-        let Ok(entries) = fs::read_dir(&next) else { continue };
-        for entry in entries.flatten() {
-            let path = entry.path();
+        let entries = match fs::read_dir(&next) {
+            Ok(entries) => entries,
+            Err(error) if next == folder && error.kind() == ErrorKind::NotFound => continue,
+            Err(error) => {
+                problems.push(format!("{} can't be listed: {error}", next.display()));
+                continue;
+            }
+        };
+        for entry in entries {
             // The entry's own type: `Path::is_dir` would look through a link.
-            if entry.file_type().is_ok_and(|it| it.is_dir()) {
+            let (path, kind) = match entry.and_then(|entry| Ok((entry.path(), entry.file_type()?))) {
+                Ok(entry) => entry,
+                Err(error) => {
+                    problems.push(format!("{} can't be listed: {error}", next.display()));
+                    continue;
+                }
+            };
+            if kind.is_dir() {
                 folders.push(path);
-            } else if path.extension().is_some_and(|it| it == extension) && path.is_file() {
-                found.push(path);
+            } else if path.extension().is_some_and(|it| it == extension) {
+                // Through a link, to what it names. Only a link to nothing may fail here.
+                match fs::metadata(&path) {
+                    Ok(it) if it.is_file() => found.push(path),
+                    Ok(_) => {}
+                    Err(error) if error.kind() == ErrorKind::NotFound => {}
+                    Err(error) => problems.push(format!("{} can't be read: {error}", path.display())),
+                }
             }
         }
     }
@@ -84,7 +107,7 @@ fn main() {
         println!("cargo:rerun-if-changed={}", rattle.display());
         println!("cargo:rerun-if-changed={}", rust.display());
 
-        let sources = files(&rattle, "rt");
+        let sources = files(&rattle, "rt", &mut problems);
         if sources.is_empty() {
             problems.push(format!("{rattle_name} has no .rt file"));
         }
@@ -107,7 +130,7 @@ fn main() {
         }
 
         // A copy whose .rt file is gone would still be compiled.
-        for copy in files(&rust, "rs") {
+        for copy in files(&rust, "rs", &mut problems) {
             let relative = copy.strip_prefix(&rust).expect("a file below its folder");
             if recorded(&copy).is_some() && !rattle.join(relative).with_extension("rt").is_file() {
                 problems.push(format!("{} is a copy of a .rt file that is gone", shown(rust_name, relative)));

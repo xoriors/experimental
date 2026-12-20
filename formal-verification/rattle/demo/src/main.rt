@@ -3,8 +3,13 @@
 //! The exit status is 0 if every check passes, and otherwise the number of the first one that
 //! fails. The contract on `main` says that it is always 0. So a proved build shows that the checks
 //! pass before the program ever runs, and running it only confirms that.
+//!
+//! In Rattle the crate is marked `#![total]`, as the ciphers are. Without the mark a contract only
+//! speaks of the runs that return, and a `main` that loops forever would meet this one. The Rust copy
+//! of this file has no such mark.
 
 #![targets("x86_64-linux")]
+#![total]
 
 use ciphers::{compare, stream, words, xtea};
 

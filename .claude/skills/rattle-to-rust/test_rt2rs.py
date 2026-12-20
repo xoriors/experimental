@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -309,6 +310,29 @@ class Sync(unittest.TestCase):
         self.assertEqual(result.returncode, 0, msg=result.stderr)
         self.assertEqual(self.run_script("--check").returncode, 0)
         self.assertFalse((self.root / "rust" / ".#words.rs").exists())
+
+    def test_a_folder_that_cannot_be_listed_is_an_error_and_not_empty(self):
+        # Taken for empty, it would make its files' copies look stale, and `sync` would remove them.
+        with self.assertRaises(OSError):
+            rt2rs.files_below(self.root / "missing", ".rt")
+        self.run_script()
+
+        def no_listing(folder, onerror=None, **_):
+            onerror(PermissionError(13, "Permission denied", str(folder)))
+            return iter(())
+
+        with unittest.mock.patch.object(rt2rs.os, "walk", no_listing):
+            with self.assertRaises(PermissionError):
+                rt2rs.sync(self.root / "rattle", self.root / "rust", check=False)
+        self.assertTrue((self.root / "rust" / "deep" / "inner.rs").is_file())
+
+    def test_a_link_to_a_folder_is_not_followed(self):
+        try:
+            (self.root / "rattle" / "linked").symlink_to(self.root / "rattle" / "deep", target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("no symbolic links here")
+        self.assertEqual(self.run_script().returncode, 0)
+        self.assertFalse((self.root / "rust" / "linked").exists())
 
     def test_an_odd_number_of_folders_is_refused(self):
         result = subprocess.run([sys.executable, str(SCRIPT), str(self.root / "rattle")], capture_output=True, text=True)

@@ -33,6 +33,10 @@ mkdir -p src/Lemmas
 cp -r "$here/ciphers/specs/." src/
 cp -r "$here/ciphers/lemmas/." src/Lemmas/
 # A path goes into the project file as a JSON string, so its backslashes and quotes are escaped.
+# Nothing here escapes a tab or a newline, so a path with one is refused before it makes a file that antt can't read.
+case $lib in
+  *[[:cntrl:]]*) echo "error: the path of Rattle's checkout has a control character, such as a tab or a newline: move the checkout" >&2; exit 2 ;;
+esac
 json() { local text=${1//\\/\\\\}; printf '%s' "${text//\"/\\\"}"; }
 printf '{"name": "Rattle-ciphers-specs", "mounts": {"std": "%s", "native": "%s/native", "Rattle.ciphers.specs": "."}, "native-extensions": ["nat"]}\n' \
   "$(json "$lib")" "$(json "$lib")" > antt-project.json

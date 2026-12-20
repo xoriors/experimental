@@ -1,0 +1,70 @@
+-- What the specifications compute on the demo's inputs.
+--
+-- The contracts of the ciphers say that the code computes the specifications. So that a check of
+-- `main.rt` passes comes down to what a specification gives on its literal inputs, and the checker
+-- can compute that: each `refl` below runs the specification, all 32 rounds of XTEA included.
+-- Nothing here mentions the code.
+
+from Rattle.ciphers.specs.Compare use fold_diff, same
+from Rattle.ciphers.specs.Stream use ctr_stream, pad_stream, repeating_stream, xor_with
+from Rattle.ciphers.specs.Xtea use encrypt, encrypt_round, encrypt_rounds, high_mask, low_mask, mix
+from RattleGenerated.Prelude use List, Some, [], bit_xor, false, refl, ℕ, ◌%◌, ◌/◌, ◌^◌, ◌∷◌, ◌≡◌
+from native.List use get_elem?
+
+-- "attack at dawn"
+abbrev pub message : List ℕ
+message = 97 ∷ 116 ∷ 116 ∷ 97 ∷ 99 ∷ 107 ∷ 32 ∷ 97 ∷ 116 ∷ 32 ∷ 100 ∷ 97 ∷ 119 ∷ 110 ∷ []
+
+abbrev pub pad : List ℕ
+pad = 7 ∷ 200 ∷ 31 ∷ 64 ∷ 5 ∷ 99 ∷ 180 ∷ 2 ∷ 250 ∷ 17 ∷ 88 ∷ 3 ∷ 141 ∷ 60 ∷ 9 ∷ 222 ∷ []
+
+-- "KEY"
+abbrev pub short_key : List ℕ
+short_key = 75 ∷ 69 ∷ 89 ∷ []
+
+-- 00010203 04050607 08090a0b 0c0d0e0f
+abbrev pub key : List ℕ
+key = 66051 ∷ 67438087 ∷ 134810123 ∷ 202182159 ∷ []
+
+-- 0x41424344
+abbrev pub nonce : ℕ
+nonce = 1094861636
+
+-- ---- The one-time pad: checks 20 and 21
+
+pub pad_first : get_elem? (xor_with (pad_stream pad) 0 message) 0 ≡ Some (bit_xor 97 7)
+pad_first = refl
+
+pub pad_last : get_elem? (xor_with (pad_stream pad) 0 message) 13 ≡ Some (bit_xor 110 60)
+pad_last = refl
+
+pub pad_changes : same (xor_with (pad_stream pad) 0 message) message ≡ false
+unfolding same fold_diff
+pad_changes = refl
+
+-- ---- The repeating key: check 23. Byte 3 meets the key's first byte again.
+
+pub repeating_first : get_elem? (xor_with (repeating_stream short_key) 0 message) 0 ≡ Some (bit_xor 97 75)
+repeating_first = refl
+
+pub repeating_fourth : get_elem? (xor_with (repeating_stream short_key) 0 message) 3 ≡ Some (bit_xor 97 75)
+repeating_fourth = refl
+
+pub repeating_fifth : get_elem? (xor_with (repeating_stream short_key) 0 message) 4 ≡ Some (bit_xor 99 69)
+repeating_fifth = refl
+
+-- ---- Counter mode: checks 25 and 26. The first keystream block is the encryption of (nonce, 0).
+
+pub ctr_first :
+    get_elem? (xor_with (ctr_stream key nonce) 0 message) 0 ≡ Some (bit_xor 97 ((encrypt key nonce 0).0 / 2 ^ 24))
+unfolding encrypt encrypt_rounds encrypt_round low_mask high_mask mix
+ctr_first = refl
+
+pub ctr_eighth :
+    get_elem? (xor_with (ctr_stream key nonce) 0 message) 7 ≡ Some (bit_xor 97 ((encrypt key nonce 0).1 % 256))
+unfolding encrypt encrypt_rounds encrypt_round low_mask high_mask mix
+ctr_eighth = refl
+
+pub ctr_changes : same (xor_with (ctr_stream key nonce) 0 message) message ≡ false
+unfolding same fold_diff encrypt encrypt_rounds encrypt_round low_mask high_mask mix
+ctr_changes = refl

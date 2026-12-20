@@ -15,8 +15,11 @@ is not the file's.
 Do all of this in the same change as the edit, never later.
 
 1. Check the Rattle side first, since the Rust copy is only worth what the Rattle file is:
-   `RATTLE_REPO=/path/to/rattle formal-verification/rattle/check.sh` after any `.antt` edit, and the
-   proof build if a Rattle compiler is at hand. If none is, say that the contracts weren't rechecked.
+   `RATTLE_REPO=/path/to/rattle formal-verification/rattle/check.sh` after an edit under `specs/`,
+   `lemmas/` or `mutants/`, and `formal-verification/rattle/prove.sh` with the same variable after
+   any edit to a `.rt` or `.antt` file. That one needs the full Rattle compiler and checks the code
+   against its contracts. If no compiler is at hand, say that the contracts weren't rechecked: until
+   `prove.sh` passes, the edited function is not proved.
 2. Convert: `formal-verification/rattle/to-rust.sh`
 3. Build and test the copy: `(cd formal-verification/rattle/rust && cargo test)`
 4. Commit the `.rt` file and its `.rs` copy together.

@@ -35,6 +35,7 @@ build and test the Rust project after each run.
 import argparse
 import bisect
 import hashlib
+import os
 import re
 import sys
 import textwrap
@@ -382,12 +383,30 @@ def is_generated(path):
         return False
 
 
+def files_below(folder, suffix):
+    """The files below a folder whose names end in the suffix, in order. A link to a folder is not followed.
+
+    A folder that can't be listed is an error. Taken for an empty one, it would make its files' copies
+    look stale, and they would be removed.
+    """
+
+    def refuse(error):
+        raise error
+
+    found = []
+    for parent, _, names in os.walk(folder, onerror=refuse):
+        found += [Path(parent, name) for name in names if name.endswith(suffix)]
+    # Files only, as in the Rust project's build script. An editor's lock such as Emacs's `.#NAME.rt`
+    # is a link to nothing, and is there for as long as a buffer has unsaved changes.
+    return sorted(path for path in found if path.is_file())
+
+
 def sync(rattle, rust, check):
     """Writes or checks one folder's copies. Returns what is wrong, as lines."""
     problems = []
-    # Files only, as in the Rust project's build script. An editor's lock such as Emacs's `.#NAME.rt`
-    # is a link to nothing, and is there for as long as a buffer has unsaved changes.
-    sources = sorted(source for source in rattle.rglob("*.rt") if source.is_file())
+    # Both folders are listed before anything is written or removed.
+    sources = files_below(rattle, ".rt") if rattle.is_dir() else []
+    copies = files_below(rust, ".rs") if rust.is_dir() else []
     if not sources:
         return [f"{rattle} has no .rt file"]
     wanted = {}
@@ -411,7 +430,7 @@ def sync(rattle, rust, check):
             print(f"wrote {target}")
 
     # A copy whose .rt file is gone would still be compiled.
-    for stale in sorted(rust.rglob("*.rs")) if rust.is_dir() else []:
+    for stale in copies:
         if stale not in wanted and is_generated(stale):
             if check:
                 problems.append(f"{stale} has no .rt file any more")
@@ -444,6 +463,8 @@ def main():
             problems += sync(rattle, rust, arguments.check)
     except Unsupported as error:
         problems.append(str(error))
+    except OSError as error:
+        problems.append(f"{error.filename or 'a file'}: {error.strerror or error}")
     for problem in problems:
         print(f"error: {problem}", file=sys.stderr)
     if problems:

@@ -1,0 +1,15 @@
+//! The critical core: the few functions whose behaviour has to be certain, written and proved in Rattle.
+//!
+//! Everything else in this workspace is ordinary Rust that depends on this crate. Add a function here only
+//! if it is worth a contract and a proof, and keep the crate's own code free of external crates: Rattle
+//! has no package registry, so the core can use only `core` and its own modules.
+//!
+//! - [`compare`]: comparing two tags without stopping at the first difference.
+
+#![targets("x86_64-linux")]
+#![total]
+// The next two lines are for the Rust copy alone. Rattle's `targets` and `total` marks are not in it.
+// rust: #![no_std]
+// rust: #![forbid(unsafe_code)]
+
+pub mod compare;

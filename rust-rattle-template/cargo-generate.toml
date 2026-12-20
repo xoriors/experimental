@@ -1,0 +1,3 @@
+[template]
+cargo_generate_version = ">=0.18.0"
+description = "A Rust workspace whose critical core is written and proved in Rattle, then converted to Rust"

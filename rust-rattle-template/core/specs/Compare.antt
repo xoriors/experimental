@@ -1,0 +1,21 @@
+-- Comparing two secrets, such as authentication tags, without stopping at the first difference.
+--
+-- The code ORs together the XOR of each pair of bytes, and looks at the result once, at the end.
+-- `fold_diff` is that accumulation. `Lemmas.Compare.same_iff` proves that it answers the question
+-- "are the two lists equal?", so the contract of `ct_eq` can be read as plain equality.
+
+from Prim.Native.Nat use bit_or, bit_xor, ℕ
+from native.Bool use eqb
+from native.List use length
+from std.Bool use Bool, ◌&&◌
+from std.List use List, [], ◌∷◌
+
+-- The bits in which the lists differ, on top of those in `acc`. A list's surplus is not looked at.
+unfoldable pub fold_diff : ℕ → List ℕ → List ℕ → ℕ
+fold_diff acc [] _ = acc
+fold_diff acc (_ ∷ _) [] = acc
+fold_diff acc (x ∷ xs) (y ∷ ys) = fold_diff (bit_or acc (bit_xor x y)) xs ys
+
+-- What `ct_eq` returns
+unfoldable pub same : List ℕ → List ℕ → Bool
+same a b = eqb (length a) (length b) && eqb (fold_diff 0 a b) 0

@@ -1,0 +1,9 @@
+-- What the contracts in `src/` mean. A clause writes `specs.compare.same`.
+--
+-- Nothing here is trusted because it compiles: these files are the *definitions* that the code is proved
+-- against, so they are the part to read. The theorems about them live under `Lemmas` (the `lemmas/` folder).
+
+pub mod Compare
+pub mod Lemmas
+
+pub use Rattle.vital.specs.Compare as compare

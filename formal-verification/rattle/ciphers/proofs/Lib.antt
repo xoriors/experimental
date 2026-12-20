@@ -1,0 +1,176 @@
+-- The goals that the compiler's default tactic leaves, each with its answer.
+--
+-- For every function the compiler works out what has to hold: no overflow, no index out of bounds,
+-- each loop's invariant true at the start and kept by a turn, each loop ending, and the `ensures`
+-- clause true of what is returned. The tactic `auto` proves most of these alone, among them every
+-- overflow, bounds and termination goal of this crate. A goal that it leaves is named
+-- `FUNCTION-GOAL`, and its answer here has that name. `known` holds the facts of the function's
+-- body up to that point, under the names that the compiler prints.
+--
+-- A specification marked `unfoldable` is opaque to a tactic unless an `unfolding` line names it.
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Steps
+
+from Rattle.ciphers.crate.needs use
+    compare-ct_eq-loop-i-preserved-goal, compare-ct_eq-returns-clause-computes-goal, compare-ct_eq-returns-clause-decides-goal,
+    compare-ct_eq-returns-then-len-len-clause-computes-goal,
+    stream-xor_pad-loop-i-preserved-goal, stream-xor_pad-returns-goal,
+    stream-xor_repeating-loop-i-preserved-goal, stream-xor_repeating-returns-goal,
+    stream-xtea_ctr-loop-i-preserved-goal, stream-xtea_ctr-returns-goal,
+    words-rotate_there_and_back-returns-goal,
+    xtea-decrypt_block-loop-round-init-goal, xtea-decrypt_block-loop-round-preserved-goal, xtea-decrypt_block-returns-goal,
+    xtea-encrypt_block-loop-round-init-goal, xtea-encrypt_block-loop-round-preserved-goal, xtea-encrypt_block-returns-goal,
+    xtea-high_mask-returns-goal, xtea-low_mask-returns-goal, xtea-mix-returns-goal, xtea-round_trip-returns-goal
+from Rattle.ciphers.crate.proofs.Steps use fold_diff_end, fold_diff_next, xor_with_end, xor_with_next
+from Rattle.ciphers.specs.Compare use same
+from Rattle.ciphers.specs.Lemmas.Compare use same_iff
+from Rattle.ciphers.specs.Lemmas.Words use rotr32_rotl32
+from Rattle.ciphers.specs.Lemmas.Xtea use decrypt_encrypt
+from Rattle.ciphers.specs.Stream use ctr_stream, pad_stream, repeating_stream
+from Rattle.ciphers.specs.Xtea use
+    decrypt, decrypt_round, decrypt_rounds, encrypt, encrypt_round, encrypt_rounds, high_mask, low_mask, mix
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements
+from RattleGenerated.Prelude use inl, inr, length, refl, ◌%◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≡◌, ◌≢◌, ◌≤◌
+
+pub ruleset default_tactic = (auto)
+
+-- ---- words.rt
+
+-- The contract says only that the word comes back. That is the lemma `rotr32_rotl32`, at the two
+-- rotations' contracts.
+pub words-rotate_there_and_back-returns {𝓁} : words-rotate_there_and_back-returns-goal {𝓁}
+words-rotate_there_and_back-returns known =
+    grind (rotr32_rotl32 known.args.x known.args.amount known.ranges.x known.requires.0 known.requires.1)
+
+-- ---- xtea.rt
+
+-- The machine's `<<`, `>>` and `wrapping_add` on 32-bit words are the spec's arithmetic on numbers.
+pub xtea-mix-returns {𝓁} : xtea-mix-returns-goal {𝓁}
+unfolding mix
+xtea-mix-returns known = grind_qf
+
+-- `key[..]` in the code is `get_or key .. 0` in the spec, which `with_elements` knows.
+pub xtea-low_mask-returns {𝓁} : xtea-low_mask-returns-goal {𝓁}
+unfolding low_mask
+xtea-low_mask-returns known = grind (with_elements)
+
+pub xtea-high_mask-returns {𝓁} : xtea-high_mask-returns-goal {𝓁}
+unfolding high_mask
+xtea-high_mask-returns known = grind (with_elements)
+
+-- Before the first turn no round has run.
+pub xtea-encrypt_block-loop-round-init {𝓁} : xtea-encrypt_block-loop-round-init-goal {𝓁}
+unfolding encrypt_rounds
+xtea-encrypt_block-loop-round-init known = (omega, refl)
+
+-- A turn of the loop is one `encrypt_round`.
+pub xtea-encrypt_block-loop-round-preserved {𝓁} : xtea-encrypt_block-loop-round-preserved-goal {𝓁}
+unfolding encrypt_rounds encrypt_round
+xtea-encrypt_block-loop-round-preserved known = grind
+
+-- The loop ends at `round ≡ 32`, where the invariant is the spec of the cipher.
+pub xtea-encrypt_block-returns {𝓁} : xtea-encrypt_block-returns-goal {𝓁}
+unfolding encrypt
+xtea-encrypt_block-returns known = grind
+
+pub xtea-decrypt_block-loop-round-init {𝓁} : xtea-decrypt_block-loop-round-init-goal {𝓁}
+unfolding decrypt_rounds
+xtea-decrypt_block-loop-round-init known = (omega, refl)
+
+pub xtea-decrypt_block-loop-round-preserved {𝓁} : xtea-decrypt_block-loop-round-preserved-goal {𝓁}
+unfolding decrypt_rounds decrypt_round
+xtea-decrypt_block-loop-round-preserved known = grind
+
+pub xtea-decrypt_block-returns {𝓁} : xtea-decrypt_block-returns-goal {𝓁}
+unfolding decrypt
+xtea-decrypt_block-returns known = grind
+
+-- The contract doesn't mention XTEA. The two calls' contracts say that the code computes
+-- `decrypt key (encrypt key v0 v1)`, and the theorem `decrypt_encrypt` says that this is `(v0, v1)`.
+pub xtea-round_trip-returns {𝓁} : xtea-round_trip-returns-goal {𝓁}
+xtea-round_trip-returns known =
+    grind (decrypt_encrypt known.args.key.now known.args.v0 known.args.v1 known.ranges.v0 known.ranges.v1)
+
+-- ---- compare.rt
+
+-- The early return: lists of different lengths are not the same.
+pub compare-ct_eq-returns-then-len-len-clause-computes {𝓁} : compare-ct_eq-returns-then-len-len-clause-computes-goal {𝓁}
+unfolding same
+compare-ct_eq-returns-then-len-len-clause-computes known = grind
+
+pub compare-ct_eq-loop-i-preserved {𝓁} : compare-ct_eq-loop-i-preserved-goal {𝓁}
+compare-ct_eq-loop-i-preserved known =
+    grind (fold_diff_next known.loop-i.diff known.args.a.now known.args.b.now known.loop-i.i known.element-a.is known.element-b.is)
+
+-- After the loop nothing is left to compare, so `diff` is the whole of `fold_diff`.
+pub compare-ct_eq-returns-clause-computes {𝓁} : compare-ct_eq-returns-clause-computes-goal {𝓁}
+unfolding same
+compare-ct_eq-returns-clause-computes known =
+    let past : length known.args.a.now ≤ known.loop-i.i = grind_qf in
+    grind (fold_diff_end known.loop-i.diff known.args.a.now known.args.b.now known.loop-i.i past)
+
+-- The second clause, that the answer is `true` exactly for equal slices, is the first clause and
+-- the theorem `same_iff`.
+pub compare-ct_eq-returns-clause-decides {𝓁} : compare-ct_eq-returns-clause-decides-goal {𝓁}
+compare-ct_eq-returns-clause-decides known =
+    rw (compare-ct_eq-returns-clause-computes known) (same_iff known.args.a.now known.args.b.now)
+
+-- ---- stream.rt
+
+-- A turn writes `data[i] ^ pad[i]` at `i`, which `xor_with_next` says moves the line past `i`.
+pub stream-xor_pad-loop-i-preserved {𝓁} : stream-xor_pad-loop-i-preserved-goal {𝓁}
+stream-xor_pad-loop-i-preserved known =
+    grind (with_elements, xor_with_next (pad_stream known.args.pad.now) known.loop-i.data known.loop-i.i known.element-data.is)
+
+pub stream-xor_pad-returns {𝓁} : stream-xor_pad-returns-goal {𝓁}
+stream-xor_pad-returns known =
+    let past : length known.loop-i.data ≤ known.loop-i.i = grind_qf in
+    grind (xor_with_end (pad_stream known.args.pad.now) known.loop-i.data known.loop-i.i past)
+
+pub stream-xor_repeating-loop-i-preserved {𝓁} : stream-xor_repeating-loop-i-preserved-goal {𝓁}
+stream-xor_repeating-loop-i-preserved known =
+    grind (with_elements, xor_with_next (repeating_stream known.args.key.now) known.loop-i.data known.loop-i.i known.element-data.is)
+
+pub stream-xor_repeating-returns {𝓁} : stream-xor_repeating-returns-goal {𝓁}
+stream-xor_repeating-returns known =
+    let past : length known.loop-i.data ≤ known.loop-i.i = grind_qf in
+    grind (xor_with_end (repeating_stream known.args.key.now) known.loop-i.data known.loop-i.i past)
+
+-- Counter mode. `short` is where the contract's limit of 2^35 bytes is used: below it, the 32-bit
+-- counter hasn't wrapped, so it is the spec's block number `i / 8`.
+--
+-- `turn` is what the `if` leaves, whichever way it went: `block` is the encryption of this byte's
+-- block number, and `counter` is the number of blocks started once this byte is done. On a block's
+-- first byte the code has just made both. On the others they are as the invariant had them.
+pub stream-xtea_ctr-loop-i-preserved {𝓁} : stream-xtea_ctr-loop-i-preserved-goal {𝓁}
+stream-xtea_ctr-loop-i-preserved known =
+    let i = known.loop-i.i in
+    let key = known.args.key.now in
+    let nonce = known.args.nonce in
+    let short : i < 2 ^ 35 = grind_qf in
+    let place : known.j.result ≡ i % 8 = known.j.is in
+    let turn : (known.if-j-eq0.block ≡ encrypt key nonce (i / 8)) × (known.if-j-eq0.counter ≡ (i + 1 + 7) / 8 % 2 ^ 32) =
+        elim known.if-j-eq0.branch [
+          inl way ↦
+            let count : known.loop-i.counter ≡ i / 8 = omega (known.loop-i.invariant.1, place, way.if-j-eq0.is, short) in
+            (grind only (way.block-is, way.encrypt_block-block.ensures.value, count),
+              omega (way.counter-is, way.wrapping_add-counter.ensures.value, count, place, way.if-j-eq0.is, short))
+        | inr way ↦
+            let inside : i % 8 ≢ 0 = grind_qf only (place, way.if-j-eq0.is) in
+            (grind only (way.block-is, known.loop-i.invariant.2 inside),
+              omega (way.counter-is, known.loop-i.invariant.1, inside))
+        ] in
+    let byte : known.keystream_byte.result ≡ ctr_stream key nonce i =
+        grind only (turn.0, known.keystream_byte.ensures.value, place) in
+    (grind (known.loop-i.invariant.0, byte, xor_with_next (ctr_stream key nonce) known.loop-i.data i known.element-data.is),
+      grind only (turn.1, known.i.is),
+      λ later.
+        let same_block : (i + 1) / 8 ≡ i / 8 = omega (later, known.i.is) in
+        grind only (turn.0, same_block, known.i.is))
+
+pub stream-xtea_ctr-returns {𝓁} : stream-xtea_ctr-returns-goal {𝓁}
+stream-xtea_ctr-returns known =
+    let past : length known.loop-i.data ≤ known.loop-i.i = grind_qf in
+    grind (known.loop-i.invariant.0, xor_with_end (ctr_stream known.args.key.now known.args.nonce) known.loop-i.data known.loop-i.i past)

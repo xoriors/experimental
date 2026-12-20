@@ -44,6 +44,17 @@ LLM-assisted git merge-conflict resolution driven by semantic intent (commit mes
 
 Single-file, dependency-free canvas simulator (`ice-cube-simulator/index.html`) of why ice floats and how it melts: draggable buoyancy tank (91.7 % / 8.3 % split), hexagonal-lattice vs liquid molecular views tied to the melt animation, exact densities (ice Ih 0.9167 vs water 0.9998 g/cm³ at 0 °C). Open the file directly — no build step. The physics constants are load-bearing and documented in its README; keep them exact if you touch it.
 
+### formal-verification/rattle — specs and code proved, checked by script
+
+Symmetric-encryption primitives in [Rattle](https://github.com/anthropics/rattle) (Rust-like code whose contracts are proved in the AnTT proof assistant): XTEA, XOR stream ciphers including XTEA in counter mode, 32-bit rotations and a tag comparison. Its README has the status table, which is the first thing to read.
+
+- `ciphers/specs/` and `ciphers/lemmas/` (AnTT) are machine-checked: `RATTLE_REPO=/path/to/rattle formal-verification/rattle/check.sh` needs only the `antt` binary (`cargo build --release -p antt` in Rattle's `antt/`, about 20 minutes), takes seconds, and also requires every file of `mutants/` to be refused. Run it after any edit to an `.antt` file under `specs/`, `lemmas/` or `mutants/`.
+- `ciphers/src/*.rt` and `demo/src/main.rt` are Rattle. Their contracts cite the specs by name (`specs.xtea.encrypt`), so renaming a spec means editing the clause too. `ciphers/proofs/` and `demo/proofs/` prove that the code meets those contracts: `ciphers/proofs/Invariants.antt` has each loop's invariant, and each `Lib.antt` answers the goals that the default tactic leaves, by the names that the compiler gives them. Both crates are `#![total]`, so their functions are also proved to end and not to panic.
+- `RATTLE_REPO=/path/to/rattle formal-verification/rattle/prove.sh [--verdict]` checks those proofs. It needs the full Rattle compiler, which has no prebuilt binary and takes hours to bootstrap (README, "How the proofs were checked"). An edit to a `.rt` file, or to any `.antt` file under `specs/`, `lemmas/` or `proofs/`, is **unchecked until `prove.sh` passes** (`check.sh` shows only that the theorems about the specs still hold): if no compiler is at hand, say so plainly, and never get a pass by weakening a contract, strengthening a `requires` or leaving a goal out. The Bazel files have not been run.
+- `rust/` is a Rust crate whose `src/` and `tests/demo/` are **generated** from `ciphers/src/*.rt` and `demo/src/main.rt`. Never edit them. After ANY edit to a `.rt` file, use the `rattle-to-rust` skill in the same change: run `formal-verification/rattle/to-rust.sh`, then `cargo test` in `rust/`, and commit both sides together. `rust/build.rs` fails the Rust build when a `.rt` file's hash differs from the one in its copy, or when a copy was changed after it was made; don't work around it.
+- AnTT is not Lean or Agda, and Rattle is not Rust. Read `skills/antt/SKILL.md` and `skills/rattle/SKILL.md` in Rattle's repository before writing either.
+- The XTEA constants in `specs/Xtea.antt` and `src/xtea.rt`, and the six test vectors in `lemmas/Xtea.antt`, are the published ones. Keep them exact.
+
 ### screen-narrator-d1 — working prototype
 
 Tests Liquid AI's d1-ultra decision model as the "should I announce this?" gate of a screen narrator for blind users. TypeScript on Node 22 with pnpm. The README has the design, the quick start and the first results.

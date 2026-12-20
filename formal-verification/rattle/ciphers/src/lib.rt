@@ -1,0 +1,23 @@
+//! Building blocks of symmetric encryption, each with a contract against a specification in `specs/`.
+//!
+//! - [`words`]: 32-bit rotations, the "R" of add-rotate-xor ciphers.
+//! - [`xtea`]: the XTEA block cipher.
+//! - [`stream`]: XOR with a one-time pad, with a repeating key, and with XTEA in counter mode.
+//! - [`compare`]: comparing two tags without stopping at the first difference.
+//!
+//! In Rattle the crate is marked `#![total]`: every function here promises that it doesn't panic, read
+//! out of bounds, overflow or loop forever, for calls that meet its `requires`. The Rust copy of the
+//! crate has no such mark, and rustc checks none of it. The crate uses only `core`, so nothing allocates.
+//!
+//! The README's status table says which of these promises are proved so far.
+
+#![targets("x86_64-linux")]
+#![total]
+// The next two lines are for the Rust copy alone. Rattle's `targets` and `total` marks are not in it.
+// rust: #![no_std]
+// rust: #![forbid(unsafe_code)]
+
+pub mod compare;
+pub mod stream;
+pub mod words;
+pub mod xtea;

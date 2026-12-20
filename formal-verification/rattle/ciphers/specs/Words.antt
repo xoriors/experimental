@@ -1,0 +1,32 @@
+-- 32-bit words, as contracts see them: a `u32` is a natural number below 2^32, and the wrapping
+-- operators are ordinary arithmetic followed by `% 2 ^ 32`. These are the same formulas that the
+-- standard library's contracts for `wrapping_add`, `wrapping_sub`, `<<` and `>>` state.
+
+from Prim.Native.Nat use bit_or, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
+
+abbrev pub IsWord : ℕ → Type 0
+IsWord n = n < 2 ^ 32
+
+-- `a.wrapping_add(b)`
+abbrev pub add32 : ℕ → ℕ → ℕ
+add32 a b = (a + b) % 2 ^ 32
+
+-- `a.wrapping_sub(b)`
+abbrev pub sub32 : ℕ → ℕ → ℕ
+sub32 a b = (a + 2 ^ 32 - b) % 2 ^ 32
+
+-- `x << k`, which drops the bits that leave the word
+abbrev pub shl32 : ℕ → ℕ → ℕ
+shl32 x k = x * 2 ^ k % 2 ^ 32
+
+-- `x >> k`
+abbrev pub shr : ℕ → ℕ → ℕ
+shr x k = x / 2 ^ k
+
+-- `(x << k) | (x >> (32 - k))`, a left rotation by `k` bits
+abbrev pub rotl32 : ℕ → ℕ → ℕ
+rotl32 x k = bit_or (shl32 x k) (shr x (32 - k))
+
+-- `(x >> k) | (x << (32 - k))`, a right rotation by `k` bits
+abbrev pub rotr32 : ℕ → ℕ → ℕ
+rotr32 x k = bit_or (shr x k) (shl32 x (32 - k))

@@ -1,0 +1,38 @@
+-- One turn of each loop, as a fact about lists.
+--
+-- A loop's invariant says "what is done so far, then the spec on what is left". These lemmas say
+-- that handling the element at `i` moves that line one place to the right, and that nothing is left
+-- once `i` is past the end. The goals in `Lib.antt` cite them with the facts of the loop's body.
+
+from Rattle.ciphers.specs.Compare use fold_diff
+from Rattle.ciphers.specs.Stream use xor_with
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, drop_next, written_next
+from RattleGenerated.Prelude use List, Some, bit_or, bit_xor, drop, length, refl, take, ℕ, ◌++◌, ◌+◌, ◌≡◌, ◌≤◌
+from native.List use drop-set_of_lt, drop_of_length-le, get_elem?, set, take_of_length-le
+from std.List use append-nil, append_assoc
+
+-- Comparing from `i` on is comparing the pair at `i`, then from `i + 1` on.
+pub fold_diff_next :
+    (acc : ℕ) (a b : List ℕ) (i : ℕ) {x y : ℕ} → get_elem? a i ≡ Some x → get_elem? b i ≡ Some y →
+    fold_diff acc (drop i a) (drop i b) ≡ fold_diff (bit_or acc (bit_xor x y)) (drop (i + 1) a) (drop (i + 1) b)
+unfolding fold_diff
+fold_diff_next acc a b i at_a at_b = rw (drop_next a i at_a, drop_next b i at_b) refl
+
+-- Past the end of the first list there is nothing to compare.
+pub fold_diff_end : (acc : ℕ) (a b : List ℕ) (i : ℕ) → length a ≤ i → fold_diff acc (drop i a) (drop i b) ≡ acc
+unfolding fold_diff
+fold_diff_end acc a b i past = rw (drop_of_length-le a past) refl
+
+-- Writing the XOR of byte `i` in place moves the line between "done" and "left" past it.
+pub xor_with_next :
+    (stream : ℕ → ℕ) (bytes : List ℕ) (i : ℕ) {x : ℕ} → get_elem? bytes i ≡ Some x →
+    let written = set bytes i (bit_xor x (stream i)) in
+    take (i + 1) written ++ xor_with stream (i + 1) (drop (i + 1) written) ≡ take i bytes ++ xor_with stream i (drop i bytes)
+xor_with_next stream bytes i {x} here =
+    let byte = bit_xor x (stream i) in
+    grind (written_next bytes i byte (at_bound bytes i here), drop-set_of_lt (i + 1) bytes i byte omega, drop_next bytes i here, append_assoc)
+
+-- Past the end, everything is done.
+pub xor_with_end :
+    (stream : ℕ → ℕ) (bytes : List ℕ) (i : ℕ) → length bytes ≤ i → take i bytes ++ xor_with stream i (drop i bytes) ≡ bytes
+xor_with_end stream bytes i past = rw (take_of_length-le bytes past, drop_of_length-le bytes past) (append-nil bytes)

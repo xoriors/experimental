@@ -1,0 +1,23 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Answers
+
+from Rattle.ciphers.specs.Lemmas.Stream use ctr_round_trip, pad_round_trip, repeating_round_trip
+from Rattle.ciphers.specs.Lemmas.Xtea use vector_1, vector_1_back, vector_2, vector_3, vector_4, vector_5, vector_6
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.demo.crate.needs use stream_checks-returns-goal, xtea_checks-returns-goal
+from Rattle.demo.crate.proofs.Answers use
+    ctr_changes, ctr_eighth, ctr_first, key, message, nonce, pad, pad_changes, pad_first, pad_last,
+    repeating_fifth, repeating_first, repeating_fourth, short_key
+
+pub ruleset default_tactic = (auto)
+
+pub xtea_checks-returns {𝓁} : xtea_checks-returns-goal {𝓁}
+xtea_checks-returns known = grind (vector_1, vector_2, vector_3, vector_4, vector_5, vector_6, vector_1_back)
+
+pub stream_checks-returns {𝓁} : stream_checks-returns-goal {𝓁}
+stream_checks-returns known =
+    grind
+      (pad_first, pad_last, pad_changes, pad_round_trip pad message, repeating_first, repeating_fourth, repeating_fifth,
+        repeating_round_trip short_key message, ctr_first, ctr_eighth, ctr_changes, ctr_round_trip key nonce message)

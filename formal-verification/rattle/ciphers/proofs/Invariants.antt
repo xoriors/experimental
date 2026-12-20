@@ -1,0 +1,69 @@
+-- What each loop keeps true, and what gets smaller with each turn so that the loop ends.
+--
+-- The compiler asks for these by name: `stream-xor_pad` is `xor_pad` in `src/stream.rt`, and `loop-i` is
+-- its loop, named after the variable in its condition.
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.ciphers.crate.given use
+    compare-ct_eq-given, stream-xor_pad-given, stream-xor_repeating-given, stream-xtea_ctr-given,
+    xtea-decrypt_block-given, xtea-encrypt_block-given
+from Rattle.ciphers.specs.Compare use fold_diff
+from Rattle.ciphers.specs.Stream use ctr_stream, pad_stream, repeating_stream, xor_with
+from Rattle.ciphers.specs.Xtea use decrypt_rounds, encrypt, encrypt_rounds, final_sum
+from RattleGenerated.Prelude use drop, take, ℕ, ◌%◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌≡◌, ◌≢◌, ◌≤◌
+
+-- The bytes before `i` are done, and the rest wait for the stream from position `i` on. So the
+-- finished message is always "what is done, then the spec on what is left".
+abbrev pub stream-xor_pad {𝓁} : stream-xor_pad-given {𝓁, _}
+stream-xor_pad = record {
+  loop-i = λ now.
+    xor_with (pad_stream now.pad.now) 0 now.args.data.old
+      ≡ take now.i now.data.old ++ xor_with (pad_stream now.pad.now) now.i (drop now.i now.data.old);
+  loop-i-measure = λ now. now.len - now.i;
+}
+
+abbrev pub stream-xor_repeating {𝓁} : stream-xor_repeating-given {𝓁, _}
+stream-xor_repeating = record {
+  loop-i = λ now.
+    xor_with (repeating_stream now.key.now) 0 now.args.data.old
+      ≡ take now.i now.data.old ++ xor_with (repeating_stream now.key.now) now.i (drop now.i now.data.old);
+  loop-i-measure = λ now. now.len - now.i;
+}
+
+-- The same, and two facts about the block cipher's state: the counter is the number of blocks
+-- started, and inside a block `block` is the encryption of that block's counter.
+abbrev pub stream-xtea_ctr {𝓁} : stream-xtea_ctr-given {𝓁, _}
+stream-xtea_ctr = record {
+  loop-i = λ now.
+    (xor_with (ctr_stream now.key.now now.nonce) 0 now.args.data.old
+      ≡ take now.i now.data.old ++ xor_with (ctr_stream now.key.now now.nonce) now.i (drop now.i now.data.old))
+    × (now.counter ≡ (now.i + 7) / 8 % 2 ^ 32)
+    × (now.i % 8 ≢ 0 → now.block ≡ encrypt now.key.now now.nonce (now.i / 8));
+  loop-i-measure = λ now. now.len - now.i;
+}
+
+-- After `round` turns the three variables are the spec's state after `round` rounds.
+abbrev pub xtea-encrypt_block {𝓁} : xtea-encrypt_block-given {𝓁, _}
+xtea-encrypt_block = record {
+  loop-round = λ now.
+    (now.round ≤ 32)
+    × (encrypt_rounds now.round now.key.now (now.args.v0, now.args.v1, 0) ≡ (now.left, now.right, now.sum));
+  loop-round-measure = λ now. 32 - now.round;
+}
+
+abbrev pub xtea-decrypt_block {𝓁} : xtea-decrypt_block-given {𝓁, _}
+xtea-decrypt_block = record {
+  loop-round = λ now.
+    (now.round ≤ 32)
+    × (decrypt_rounds now.round now.key.now (now.args.v0, now.args.v1, final_sum) ≡ (now.left, now.right, now.sum));
+  loop-round-measure = λ now. 32 - now.round;
+}
+
+-- `diff` has gathered the differences of the first `i` pairs.
+abbrev pub compare-ct_eq {𝓁} : compare-ct_eq-given {𝓁, _}
+compare-ct_eq = record {
+  loop-i = λ now.
+    fold_diff 0 now.a.now now.b.now ≡ fold_diff now.diff (drop now.i now.a.now) (drop now.i now.b.now);
+  loop-i-measure = λ now. now.len - now.i;
+}

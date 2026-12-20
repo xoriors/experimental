@@ -52,7 +52,7 @@ grep -E '^(src/|antt-project.json: 1 library)' library.log || true
 
 echo "== mutants, each of which has to be refused"
 failed=0
-for mutant in "$here"/mutants/*.antt; do
+for mutant in "$here"/core/mutants/*.antt; do
   name=$(basename "$mutant" .antt)
   expected=$(sed -n 's/^-- expect: //p' "$mutant")
   kind=${expected%%:*} text=${expected#*: }

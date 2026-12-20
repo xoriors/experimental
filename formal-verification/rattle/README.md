@@ -230,10 +230,11 @@ pub fn rotl(x: u32, amount: u32) -> u32
 ```
 
 A line that only Rust needs is a comment in the Rattle file, `// rust: #![no_std]`, which the converter
-uncomments. No proof covers such a line, so it may stand in two places only: above a file's first item, as an
-inner attribute, and below its last line of code, as whole items. Nowhere else can it change what proved code
-does. `demo/src/main.rt` uses that to become a Rust test: its last lines add a `#[test]` that calls `main`
-and expects 0, so the 22 known answers are written once and run on both sides.
+uncomments. No proof covers such a line, so it may stand in two places only: above a file's first item, as
+one inner attribute, and below its last line of code, as whole items. So it can add to the Rust copy, and
+can't change a line of the code that Rattle proves. `demo/src/main.rt` uses that to become the Rust test
+`rust/tests/demo/main.rs`: its last lines add a `#[test]` that calls `main` and expects 0, so the 22 known
+answers are written once and run on both sides.
 
 The converter reads lines and is no Rattle parser. It ends a clause exactly where Rattle does, and it stops
 with an error at what it can't follow or has no Rust for: a block comment, a raw string, ghost code, a
@@ -264,6 +265,7 @@ What carries over to Rust is that the algorithm meets its specification, for cal
   shorter than the data builds, and panics when it runs. `xtea_ctr` on more than 2^35 bytes builds too, and
   quietly reuses its keystream.
 - The crate is proved for x86-64 Linux alone, as its `targets` line says. The copy builds for any target.
+  A `#[cfg(..)]` is copied as written too: Rattle proves one choice of conditions, and Cargo may build another.
 - All of it waits on the last row of the status table. Until the code-level proofs exist, the Rust copy is
   tested code with stated contracts.
 
@@ -315,8 +317,8 @@ That build is Rattle's own bootstrap path: a reference front end and a small bac
 AnTT, take source to an x86-64 Linux executable. Its results are kept in `build/` in this folder, or in the
 folder that `WORK` names. The path of this folder and the path of Rattle's checkout can't have a space in them.
 
-The Rust side needs only Cargo and Python 3. The first build fetches the `sha2` crate, which the build
-script hashes with:
+The Rust side needs only Cargo and Python 3. The first build fetches `sha2`, which the build script hashes
+with, and the crates below it.
 
 ```sh
 formal-verification/rattle/to-rust.sh --check            # the copies are what the .rt files convert to
@@ -357,7 +359,7 @@ ciphers/
   lemmas/     theorems about the specs, which other crates can import
 demo/src/     a program that checks known answers and exits with 0
 mutants/      false theorems that the checker has to refuse
-rust/         the Rust copy: src/ and tests/main.rs are generated, Cargo.toml and build.rs are not
+rust/         the Rust copy: src/ and tests/demo/ are generated, Cargo.toml and build.rs are not
 check.sh      checks specs, lemmas and mutants with AnTT alone
 run-demo.sh   compiles the code with AnTT alone, proving nothing, and runs the demo
 to-rust.sh    writes the Rust copies, or with --check compares them

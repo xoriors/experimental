@@ -11,9 +11,9 @@ The code is copied as it is. What only Rattle reads is taken out:
     doc comment, as text, under the heading "Contract";
   - the attributes `total`, `never_panics`, `unconfined` and `targets(..)` go;
   - a comment line `// rust: TEXT` becomes the line `TEXT`, for what only Rust needs. It may stand
-    in two places: above the file's first item, where it has to be an inner attribute such as
-    `#![no_std]`, and below the file's last line of code, where it adds whole items such as a
-    `#[test]`. So no such line lands inside an item that Rattle proves.
+    in two places: above the file's first item, where it has to be one inner attribute such as
+    `#![no_std]`, with no `cfg` in it, and below the file's last line of code, where it adds whole
+    items such as a `#[test]`. So no such line lands inside an item that Rattle proves.
 
 Each copy starts with a header of four lines, which holds the SHA-256 of the `.rt` file that it was
 made from, and the SHA-256 of the copy's own text below the header. The Rust project's build script
@@ -27,11 +27,13 @@ what goes on from one line to the next other than a clause: a block comment, a r
 string that is still open at the end of its line. It also stops with an error at what has no Rust
 counterpart or changes what the code means: ghost code, `prove!`, `asm fn`, `pin self`, an
 `extern "Rattle"` block, a `dialect` attribute, a clause that shares a line with the signature or
-with what follows it, and a carriage return. A clause ends where Rattle ends it: `antt_end` follows
-Rattle's own rule. rustc is the judge of the rest, so build and test the Rust project after each run.
+with what follows it, one of Rattle's attributes inside brackets, and a carriage return. A clause
+ends where Rattle ends it: `antt_end` follows Rattle's own rule. rustc is the judge of the rest, so
+build and test the Rust project after each run.
 """
 
 import argparse
+import bisect
 import hashlib
 import re
 import sys
@@ -57,8 +59,12 @@ FN_START = re.compile(
 STRINGS = r'\s*\(\s*"[^"\\]*"(?:\s*,\s*"[^"\\]*")*\s*,?\s*\)'
 RATTLE_ATTRIBUTE = re.compile(rf"^\s*#!?\[\s*(?:total|never_panics|unconfined|targets{STRINGS})\s*\]\s*$")
 RUST_LINE = re.compile(r"^(\s*)// rust:(?: (.*))?$")
+# A comment that was meant as one, such as `//rust: TEXT`. Left as a comment, its text would be missing from the copy.
+NEARLY_RUST_LINE = re.compile(r"^\s*//\s*rust\s*:")
+# A condition in an inner attribute. `cfg_attr(test, allow(unused))` has none, and `cfg_attr(all(), cfg(any()))` has.
+CONDITION = re.compile(r"\bcfg\s*\(")
 CHARACTER = re.compile(r"'(?:\\.[^']*|[^'\\])'")
-RAW_STRING = re.compile(r"(?<![A-Za-z0-9_])b?r#*$")
+RAW_STRING = re.compile(r"(?<![A-Za-z0-9_])[bc]?r#*$")
 # Looked for in a line's code, with the text of its string and character literals taken out.
 UNSUPPORTED = [
     (re.compile(r"\bghost\b"), "ghost code has no Rust counterpart"),
@@ -183,6 +189,27 @@ def scan(line):
     return line[:at], "".join(bare)
 
 
+def is_inner_attribute(text):
+    """Whether a Rust-only line is one inner attribute, `#![..]`, with nothing behind it but a comment.
+
+    What followed it on the line would stand above the first item with no rule on it: an outer
+    attribute such as `#[cfg(any())]` goes to that item, and a `/*` takes the lines below with it.
+    One with a `cfg` could take the whole file out of the Rust build.
+    """
+    try:
+        bare = scan(text)[1].rstrip()
+    except Unsupported:
+        return False
+    if not bare.startswith("#![") or CONDITION.search(bare):
+        return False
+    depth = 0
+    for at, character in enumerate(bare):
+        depth += (character == "[") - (character == "]")
+        if character == "]" and depth == 0:
+            return at == len(bare) - 1
+    return False
+
+
 def indent_of(line):
     return line[: len(line) - len(line.lstrip())]
 
@@ -215,6 +242,8 @@ def convert(text, source_name):
     signature_at = None  # the index in `output` of the signature's first line, while its header is open
     clauses = []
     header_braces = 0  # the braces that the open header's lines have left open
+    brackets = 0  # the `(` and `[` that the lines so far have left open
+    header_brackets = 0  # the same, at the header's first line
     before_items = True  # until the first line of code that is not an inner attribute
     rust_only_from = None  # the number of the line where the Rust-only lines at the end of the file start
 
@@ -239,41 +268,49 @@ def convert(text, source_name):
         # rustc ends a `//` comment at a line feed only, and Git stores these files with LF.
         fail(text[: text.index("\r")].count("\n") + 1, "a carriage return: save the file with LF line endings")
 
-    index = 0  # of the line in `lines`
-    offset = 0  # of that line in `text`
+    rust_only_message = (
+        "a `// rust:` line has to be one inner attribute and nothing more above the file's first item, or stand below"
+        " the file's last line of code, and line {} is code. Inside an item it would change what Rattle proves"
+    )
+    starts = [0]  # of each line in `text`
+    for line in lines:
+        starts.append(starts[-1] + len(line) + 1)
+
+    index = 0
     while index < len(lines):
         line, number = lines[index], index + 1
 
-        if signature_at is not None and CLAUSE.match(line):
+        # Inside the signature's brackets such a line is code, as in `[\n    always { n: 1 },\n]`.
+        if signature_at is not None and brackets == header_brackets and (clause := CLAUSE.match(line)):
             # A line starts as code, so this is a clause. Its text is AnTT, and may take several lines.
-            end = antt_end(text, offset + CLAUSE.match(line).end() - 1)
+            if rust_only_from is not None:
+                fail(rust_only_from, rust_only_message.format(number))
+            end = antt_end(text, starts[index] + clause.end() - 1)
             if end is None:
                 fail(number, "a clause's braces are still open at the end of the file")
-            while offset + len(lines[index]) < end:
-                clauses.append(lines[index])
-                offset += len(lines[index]) + 1
-                index += 1
-            clauses.append(lines[index][: end - offset])
-            rest = lines[index][end - offset :].strip()
+            last = bisect.bisect_right(starts, end - 1) - 1
+            cut = end - starts[last]
+            clauses += lines[index:last] + [lines[last][:cut]]
+            rest = lines[last][cut:].strip()
             if rest == ";":
                 # A declaration, as in a trait: the semicolon belongs to the signature.
                 end_declaration()
                 close_header()
             elif rest:
-                fail(index + 1, "put what follows a clause on a line of its own")
-            offset += len(lines[index]) + 1
-            index += 1
+                fail(last + 1, "put what follows a clause on a line of its own")
+            index = last + 1
             continue
 
-        offset += len(line) + 1
         index += 1
 
         rust = RUST_LINE.match(line)
+        if not rust and NEARLY_RUST_LINE.match(line):
+            fail(number, "write a Rust-only line as `// rust: TEXT`, with these spaces, or reword the comment")
         if rust:
             added = rust.group(2) or ""
             if rust.group(1):
                 fail(number, "a `// rust:` line starts in the first column, since it stands outside every item")
-            if added.strip() and not (before_items and added.startswith("#![")) and rust_only_from is None:
+            if added.strip() and not (before_items and is_inner_attribute(added)) and rust_only_from is None:
                 rust_only_from = number
             output.append(added.rstrip())
             continue
@@ -289,14 +326,13 @@ def convert(text, source_name):
             fail(number, 'an `extern "Rattle"` block has no Rust counterpart')
         if bare.strip():
             if rust_only_from is not None:
-                fail(
-                    rust_only_from,
-                    "a `// rust:` line has to be an inner attribute above the file's first item, or stand below the file's"
-                    f" last line of code, and line {number} is code. Inside an item it would change what Rattle proves",
-                )
+                fail(rust_only_from, rust_only_message.format(number))
             if not bare.lstrip().startswith("#!["):
                 before_items = False
         if RATTLE_ATTRIBUTE.match(code):
+            if brackets:
+                # There it may be a macro's tokens, which the macro would then get without it.
+                fail(number, "one of Rattle's attributes inside brackets")
             continue
 
         if FN_START.match(bare):
@@ -304,14 +340,19 @@ def convert(text, source_name):
                 close_header()
             signature_at = len(output)
             header_braces = 0
-        if signature_at is not None and CLAUSE_IN_SIGNATURE.search(bare):
-            fail(number, "put each clause on a line of its own, below the signature")
+            header_brackets = brackets
+        if signature_at is not None:
+            for clause in CLAUSE_IN_SIGNATURE.finditer(bare):
+                # Behind a brace that is still open it is the body's code, where such a word is a name: `if canceled {`.
+                if bare.count("{", 0, clause.start()) == bare.count("}", 0, clause.start()):
+                    fail(number, "put each clause on a line of its own, below the signature")
 
         output.append(line)
+        brackets += bare.count("(") + bare.count("[") - bare.count(")") - bare.count("]")
         if signature_at is not None:
             # The body's brace ends the header, and so does the semicolon of a declaration.
             header_braces += bare.count("{") - bare.count("}")
-            if header_braces > 0 or bare.rstrip().endswith(("{", ";", "}")):
+            if header_braces > 0 or bare.rstrip().endswith((";", "}")):
                 close_header()
 
     if signature_at is not None:
@@ -344,7 +385,9 @@ def is_generated(path):
 def sync(rattle, rust, check):
     """Writes or checks one folder's copies. Returns what is wrong, as lines."""
     problems = []
-    sources = sorted(rattle.rglob("*.rt"))
+    # Files only, as in the Rust project's build script. An editor's lock such as Emacs's `.#NAME.rt`
+    # is a link to nothing, and is there for as long as a buffer has unsaved changes.
+    sources = sorted(source for source in rattle.rglob("*.rt") if source.is_file())
     if not sources:
         return [f"{rattle} has no .rt file"]
     wanted = {}
@@ -360,7 +403,7 @@ def sync(rattle, rust, check):
             continue
         if check:
             problems.append(f"{target} is missing" if current is None else f"{target} is not what its .rt file converts to")
-        elif current is not None and not is_generated(target):
+        elif current is not None and not current.startswith(GENERATED_START.encode("utf-8")):
             problems.append(f"{target} was not written by this script, so it is left alone. Move it, or rename the .rt file")
         else:
             target.parent.mkdir(parents=True, exist_ok=True)

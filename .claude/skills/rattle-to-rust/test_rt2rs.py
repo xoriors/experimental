@@ -110,6 +110,10 @@ pub fn rotl(x: u32, amount: u32) -> u32
             "// Only Rust reads the rest.\n#[test]\nfn t() {\n    assert!(!f());\n}\n",
         )
 
+    def test_an_inner_attribute_may_hold_a_bracket_in_a_string_and_end_in_a_comment(self):
+        text = '// rust: #![doc = "a ] b"] // why\n// rust: #![cfg_attr(test, allow(unused))]\nfn f() {}\n'
+        self.assertEqual(rt2rs.convert(text, "a.rt"), '#![doc = "a ] b"] // why\n#![cfg_attr(test, allow(unused))]\nfn f() {}\n')
+
     def test_a_rust_line_inside_an_item_is_refused(self):
         # It would make the Rust copy do something else than the code that Rattle proves.
         for text in [
@@ -122,6 +126,16 @@ pub fn rotl(x: u32, amount: u32) -> u32
             # Above the first item it has to be an inner attribute, and below it items follow.
             "// rust: #[cfg(any())]\nfn f() {}\n",
             "fn f() {}\n// rust: #![no_std]\nfn g() {}\n",
+            # The inner attribute takes nothing with it: what follows it on its line would reach the first item.
+            "// rust: #![no_std] #[cfg(any())]\nfn f() -> bool {\n    false\n}\n// rust: fn f() -> bool { true }\n",
+            "// rust: #![no_std] fn g() {}\nfn f() {}\n",
+            "// rust: #![no_std] /*\nfn f() -> bool {\n    false\n}\n// rust: */ fn f() -> bool { true }\n",
+            '// rust: #![doc = "\nfn f() {}\n// rust: "]\n',
+            # One with a condition could take the file out of the Rust build.
+            "// rust: #![cfg(any())]\nfn f() {}\n",
+            "// rust: #![cfg_attr(all(), cfg(any()))]\nfn f() {}\n",
+            # A clause is Rattle's code too.
+            "trait T {\n    fn f() -> u32\n// rust: { 1 } fn g() -> u32\n        ensures { result ≡ 1 };\n}\n",
             # Indented, it would be inside something.
             "mod a {\n    fn f() {}\n}\n    // rust: mod t;\n",
         ]:
@@ -162,8 +176,15 @@ pub fn rotl(x: u32, amount: u32) -> u32
             self.assertEqual(rt2rs.convert(text, "a.rt"), text, msg=text)
 
     def test_a_word_like_a_clause_outside_a_header_is_code(self):
-        text = "fn f() {\n    let spec = S {\n        x: 1 };\n}\n"
-        self.assertEqual(rt2rs.convert(text, "a.rt"), text)
+        for text in [
+            # Inside the signature's brackets, where `always` is a struct's name.
+            "pub fn buffer() -> [u8; count(&[\n    always { n: 1 },\n])]\n{\n    [0; 1]\n}\n",
+            "fn f() {\n    let spec = S {\n        x: 1 };\n}\n",
+            # In a body that shares the signature's line too: the body's brace is open there.
+            "fn f(canceled: bool) -> u8 { if canceled { 1 } else { 0 } }\n",
+            "fn kind(spec: Spec) -> u8 { match spec { Spec::A => 1 } }\n",
+        ]:
+            self.assertEqual(rt2rs.convert(text, "a.rt"), text, msg=text)
 
     def test_what_has_no_rust_counterpart_is_refused(self):
         for text in [
@@ -179,6 +200,14 @@ pub fn rotl(x: u32, amount: u32) -> u32
             # What goes on to the next line would make that line start as something else than code.
             "fn f() -> u32 {\n    /* one\n    #[total] */ 1\n}\n",
             'const S: &str = r"a";\n',
+            'const S: &core::ffi::CStr = cr#"a"#;\n',
+            "asm fn f() {}\n",
+            "impl S {\n    fn f(pin self) {}\n}\n",
+            # A comment that was meant as a Rust-only line would leave its text out of the copy.
+            "//rust: #![no_std]\nfn f() {}\n",
+            "// rust:#![no_std]\nfn f() {}\n",
+            # Inside brackets one of Rattle's attributes may be a macro's tokens.
+            "macro_rules! pick {\n    (\n        #[unconfined]\n    ) => { 1 };\n}\n",
             'const S: &str = "a\n#[total]\n";\n',
             'extern "Rattle" {\n}\n',
             "fn f() -> u32\n    ensures { result ≡ 1\n",
@@ -269,6 +298,17 @@ class Sync(unittest.TestCase):
         mine.rename(self.root / "rust" / "by_hand.rs")
         self.assertEqual(self.run_script().returncode, 0)
         self.assertTrue((self.root / "rust" / "by_hand.rs").is_file())
+
+    def test_an_editors_lock_beside_a_source_is_no_source(self):
+        # Emacs marks a file that has unsaved changes with `.#NAME`, a link to nothing.
+        try:
+            (self.root / "rattle" / ".#words.rt").symlink_to("someone@host.1234")
+        except (OSError, NotImplementedError):
+            self.skipTest("no symbolic links here")
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, msg=result.stderr)
+        self.assertEqual(self.run_script("--check").returncode, 0)
+        self.assertFalse((self.root / "rust" / ".#words.rs").exists())
 
     def test_an_odd_number_of_folders_is_refused(self):
         result = subprocess.run([sys.executable, str(SCRIPT), str(self.root / "rattle")], capture_output=True, text=True)

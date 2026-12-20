@@ -52,12 +52,14 @@ It copies the code as it is, and:
 A `// rust:` line may stand in two places only, so that it never lands inside an item that Rattle
 proves:
 
-- above the file's first item, where it has to be an inner attribute, such as `// rust: #![no_std]`;
+- above the file's first item, where it has to be one inner attribute and nothing more, such as
+  `// rust: #![no_std]`, with no `cfg` in it;
 - below the file's last line of code, where the lines add whole items, such as a `#[test]` function
   that calls the code above.
 
-Rattle has no lints and erases `allow`, `deny` and `forbid` (its `rattle/tests/dialect/README.md`),
-so write a lint attribute as a plain attribute, not as a `// rust:` line.
+Rattle's documentation says that it has no lints and erases `allow`, `deny` and `forbid`
+(`rattle/tests/dialect/README.md` there). So a lint attribute may not need a `// rust:` line. That
+is untried here: `ciphers/src/lib.rt` still has its `forbid(unsafe_code)` as one.
 
 It stops with an error, naming the line, at:
 
@@ -66,7 +68,9 @@ It stops with an error, naming the line, at:
 - what it can't follow line by line: a block comment, a raw string, a string that goes on to the
   next line, a carriage return;
 - a clause that shares a line with the signature, the body's `{` or anything else;
-- a `// rust:` line in any other place than the two above.
+- one of Rattle's attributes inside brackets, where it may be a macro's tokens;
+- a `// rust:` line in any other place than the two above, and a comment that nearly is one,
+  such as `//rust:`.
 
 It reads lines and doesn't parse Rattle. Two things it does exactly: it ends a clause where Rattle
 does (a port of `close_antt` in Rattle's `compiler/syntax/specs/AnttText.antt`), and with the
@@ -87,7 +91,8 @@ Say this when you describe the result, and don't claim more.
   checked and unchecked builds do the same as Rattle. Without them, Rust panics, wraps or
   truncates where Rattle would have refused to build.
 - A crate with `#![targets("x86_64-linux")]` is proved for that target alone, with a 64-bit
-  `usize`. The copy builds for any target.
+  `usize`. The copy builds for any target. A `#[cfg(..)]` is copied as written: Rattle proves one
+  choice of conditions, and Cargo may build another.
 - Until a crate's `proofs/` exist and check, its contracts are stated and not proved, and so is
   everything above. Its README's status table says which.
 
@@ -101,4 +106,6 @@ Say this when you describe the result, and don't claim more.
 3. Convert, then `cargo test`.
 
 A crate's root maps to `lib.rs`. A program's `main.rt` can become a test: `fn main() -> u8` is an
-ordinary function under Rust's test harness, so a `// rust: #[test]` function can call it.
+ordinary function under Rust's test harness, so a `// rust: #[test]` function below it can call it.
+Give such a program the Rust folder `tests/NAME/`, where Cargo takes `main.rs` as the root of the
+test `NAME` and the files beside it as its modules.

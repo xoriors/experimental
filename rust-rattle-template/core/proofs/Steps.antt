@@ -1,0 +1,18 @@
+-- One turn of the loop, and its end, as facts about lists. `Lib.antt` cites them.
+from Rattle.vital.specs.Compare use fold_diff
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
+from RattleGenerated.Prelude use List, Some, bit_or, bit_xor, drop, length, refl, ℕ, ◌+◌, ◌≡◌, ◌≤◌
+from native.List use drop_of_length-le, get_elem?
+
+-- Comparing from `i` on is comparing the pair at `i`, then from `i + 1` on.
+pub fold_diff_next :
+    (acc : ℕ) (a b : List ℕ) (i : ℕ) {x y : ℕ} → get_elem? a i ≡ Some x → get_elem? b i ≡ Some y →
+    fold_diff acc (drop i a) (drop i b) ≡ fold_diff (bit_or acc (bit_xor x y)) (drop (i + 1) a) (drop (i + 1) b)
+unfolding fold_diff
+fold_diff_next acc a b i at_a at_b = rw (drop_next a i at_a, drop_next b i at_b) refl
+
+-- Past the end of the first list there is nothing to compare.
+pub fold_diff_end : (acc : ℕ) (a b : List ℕ) (i : ℕ) → length a ≤ i → fold_diff acc (drop i a) (drop i b) ≡ acc
+unfolding fold_diff
+fold_diff_end acc a b i past = rw (drop_of_length-le a past) refl
+

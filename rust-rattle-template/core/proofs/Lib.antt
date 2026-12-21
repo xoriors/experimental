@@ -1,0 +1,41 @@
+-- The goals that the default tactic `auto` leaves, each with its answer. The other goals need nothing written.
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Steps
+
+from Rattle.vital.crate.needs use
+    compare-ct_eq-loop-i-preserved-goal, compare-ct_eq-returns-clause-computes-goal, compare-ct_eq-returns-clause-decides-goal,
+    compare-ct_eq-returns-then-len-len-clause-computes-goal
+from Rattle.vital.crate.proofs.Steps use fold_diff_end, fold_diff_next
+from Rattle.vital.specs.Compare use same
+from Rattle.vital.specs.Lemmas.Compare use same_iff
+from Rattle.core.specs.Lemmas.Auto use auto
+from RattleGenerated.Prelude use length, ◌≤◌
+
+pub ruleset default_tactic = (auto)
+
+-- ---- compare.rt
+
+-- The early return: lists of different lengths are not the same.
+pub compare-ct_eq-returns-then-len-len-clause-computes {𝓁} : compare-ct_eq-returns-then-len-len-clause-computes-goal {𝓁}
+unfolding same
+compare-ct_eq-returns-then-len-len-clause-computes known = grind
+
+pub compare-ct_eq-loop-i-preserved {𝓁} : compare-ct_eq-loop-i-preserved-goal {𝓁}
+compare-ct_eq-loop-i-preserved known =
+    grind (fold_diff_next known.loop-i.diff known.args.a.now known.args.b.now known.loop-i.i known.element-a.is known.element-b.is)
+
+-- After the loop nothing is left to compare, so `diff` is the whole of `fold_diff`.
+pub compare-ct_eq-returns-clause-computes {𝓁} : compare-ct_eq-returns-clause-computes-goal {𝓁}
+unfolding same
+compare-ct_eq-returns-clause-computes known =
+    let past : length known.args.a.now ≤ known.loop-i.i = grind_qf in
+    grind (fold_diff_end known.loop-i.diff known.args.a.now known.args.b.now known.loop-i.i past)
+
+-- The second clause, that the answer is `true` exactly for equal slices, is the first clause and
+-- the theorem `same_iff`.
+pub compare-ct_eq-returns-clause-decides {𝓁} : compare-ct_eq-returns-clause-decides-goal {𝓁}
+compare-ct_eq-returns-clause-decides known =
+    rw (compare-ct_eq-returns-clause-computes known) (same_iff known.args.a.now known.args.b.now)
+

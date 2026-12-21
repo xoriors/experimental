@@ -11,6 +11,7 @@ check.sh            checks core/specs and core/lemmas with AnTT, and that core/m
 core/               the critical core, a Rattle crate named `vital`
   src/*.rt          the code and its contracts: the only files you edit here
   specs/ lemmas/    what the contracts mean, and the theorems about them (AnTT)
+  proofs/           the loop invariants and goal answers that prove the code meets its contracts
   mutants/          false theorems that check.sh requires to be refused
   rust/             the Rust crate `vital`: GENERATED src/, a build.rs, your own tests/
 crates/app/         hand-written Rust that depends on `vital`; add more crates beside it
@@ -29,7 +30,7 @@ cd my-project && cargo test
 
 The template has no `{{placeholders}}`, so a plain copy works as well. Rename `app` and `vital` freely, but
 rename a Rattle crate in all of these: the folder-level `BUILD.bazel` target, `Rattle.vital` in
-`core/specs`, `core/lemmas`, `core/mutants` and `check.sh`, and the `name` in `core/rust/Cargo.toml`.
+`core/specs`, `core/lemmas`, `core/proofs`, `core/mutants` and `check.sh`, and the `name` in `core/rust/Cargo.toml`.
 
 ## The loop
 

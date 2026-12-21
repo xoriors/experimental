@@ -1,0 +1,7 @@
+/target
+# check.sh and prove.sh leave nothing here, but Bazel does.
+bazel-*
+/MODULE.bazel.lock
+/user.bazelrc
+# The root .gitignore leaves Cargo.lock out. The template is a binary workspace, so it pins it.
+!/Cargo.lock

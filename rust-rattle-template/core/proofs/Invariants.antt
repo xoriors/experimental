@@ -1,0 +1,15 @@
+-- What the loop of `ct_eq` keeps true, and what gets smaller with each turn so that the loop ends.
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.vital.crate.given use compare-ct_eq-given
+from Rattle.vital.specs.Compare use fold_diff
+from RattleGenerated.Prelude use drop, ℕ, ◌-◌, ◌≡◌
+
+-- `diff` has gathered the differences of the first `i` pairs.
+abbrev pub compare-ct_eq {𝓁} : compare-ct_eq-given {𝓁, _}
+compare-ct_eq = record {
+  loop-i = λ now.
+    fold_diff 0 now.a.now now.b.now ≡ fold_diff now.diff (drop now.i now.a.now) (drop now.i now.b.now);
+  loop-i-measure = λ now. now.len - now.i;
+}

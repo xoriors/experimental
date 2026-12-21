@@ -73,6 +73,10 @@ Plain Markdown + Mermaid docs whose diagram nodes carry actions, executed by `me
 
 Tutorial-scale Ansible + Docker playground: one container runs Apache, another runs the playbook against it. Run with `docker-compose up --build` from `ansible/`.
 
+### rust-rattle-template — copyable starter
+
+Cargo workspace: hand-written crates under `crates/` depend on `core/rust` (`vital`), generated from the Rattle files in `core/src` by `./to-rust.sh`; `build.rs` fails on stale or hand-edited copies. Copy the folder or `cargo generate --path`. Run `cargo test` and `./to-rust.sh --check`; never edit generated `.rs`. README lists the limits. Built on `formal-verification/rattle`.
+
 ### Idea / planning docs only (no code)
 
 - **llm-password-reset** — concept for semantic ("fuzzy") password reset via LLM embeddings instead of exact security-question answers. README only.

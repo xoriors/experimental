@@ -1,0 +1,9 @@
+[package]
+name = "app"
+version = "0.1.0"
+edition.workspace = true
+publish = false
+
+[dependencies]
+# The Rattle core, as an ordinary path dependency. Its Rust copy is generated: see ../../to-rust.sh.
+vital = { path = "../../core/rust" }

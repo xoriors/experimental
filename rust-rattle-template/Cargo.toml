@@ -1,0 +1,7 @@
+[workspace]
+resolver = "3"
+# `core/rust` is generated from the Rattle files in `core/src`. Everything below `crates/` is yours.
+members = ["core/rust", "crates/*"]
+
+[workspace.package]
+edition = "2024"

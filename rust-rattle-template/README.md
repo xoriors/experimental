@@ -61,7 +61,7 @@ proof covers.
 - **Timing is not proved.** `ct_eq` is written to look at every byte, but no contract states constant time.
 - **Rattle's `#![total]` is not in the Rust copy**: rustc checks none of the contracts.
 - Cargo reruns `build.rs` only when file modification times change; a clean build or `--check` always compares.
-- **Not checked at template-creation time:** the Rattle toolchain was not available when this template was
-  made, so `check.sh`, the Bazel target and the renaming of the crate to `vital` are untested. `to-rust.sh`
-  and `cargo test` are tested. The content is copied from `formal-verification/rattle`, whose specs
-  and `ct_eq` were checked under the name `ciphers`.
+- **How it was checked (21 Dec 2026):** with Rattle at commit 3237c14, bootstrapped on x86-64 Linux,
+  `check.sh` passes, and the compiler proves every function of `vital` against its contract with the
+  answers in `core/proofs/`. The compiler's proof steps were driven by a script modelled on
+  `formal-verification/rattle/prove.sh`, not by Bazel: the Bazel target has not been run.
